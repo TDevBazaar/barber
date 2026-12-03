@@ -56,8 +56,8 @@
           <span class="account-dot" id="customerAccountDot" hidden aria-hidden="true"></span>
           <span id="customerAccountLabel">Mi cuenta</span>
         </button>
-        <a href="#reservar" class="btn btn-primary btn-sm">
-          <span>Pedir cita</span>
+        <a href="#reservar" class="btn btn-primary btn-sm" id="headerBookCta">
+          <span id="headerBookCtaLabel">Pedir cita</span>
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
               stroke-linecap="round" stroke-linejoin="round" />
@@ -112,8 +112,8 @@
           </p>
 
           <div class="hero-cta-group">
-            <a href="#reservar" class="btn btn-primary btn-lg">
-              <span>Reservar mi cita</span>
+            <a href="#reservar" class="btn btn-primary btn-lg" id="heroBookCta">
+              <span id="heroBookCtaLabel">Reservar mi cita</span>
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
                   stroke-linecap="round" stroke-linejoin="round" />
@@ -329,7 +329,37 @@
           </p>
         </div>
 
-        <div class="booking-layout">
+        <!-- Tarjeta de Cita Activa (reemplaza el formulario mientras el cliente tiene una cita vigente) -->
+        <div class="active-booking-panel" id="activeBookingPanel" hidden>
+          <div class="active-booking-card">
+            <div class="active-booking-head">
+              <div>
+                <span class="ticket-eyebrow mono">CITA RESERVADA · <strong id="activeBookingCode">#3N1K</strong></span>
+                <h3 class="active-booking-title">Ya tienes una cita agendada</h3>
+              </div>
+              <span class="active-booking-status mono" id="activeBookingStatus">PENDIENTE</span>
+            </div>
+
+            <p class="active-booking-note" id="activeBookingLockNote">
+              Tu turno está guardado. Podrás reservar una nueva cita una vez que pase el día de tu cita actual.
+            </p>
+
+            <div class="active-booking-grid" id="activeBookingDetails">
+              <!-- Poblado dinámicamente -->
+            </div>
+
+            <div class="active-booking-actions">
+              <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-light btn-lg" id="activeBookingWaBtn">
+                <span>Enviar comprobante por WhatsApp</span>
+              </a>
+              <button type="button" class="btn btn-outline-light btn-lg" id="activeBookingReceiptBtn">
+                <span>Ver comprobante</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="booking-layout" id="bookingLayout">
           <!-- Columna izquierda: Pasos interactivos -->
           <form class="booking-steps" id="bookingForm" novalidate>
             <!-- PASO 01: SERVICIO -->
@@ -528,7 +558,7 @@
 
               <div class="booking-alert" id="bookingAlert" role="alert" hidden></div>
 
-              <button type="submit" form="bookingForm" class="btn btn-light btn-block btn-lg" id="confirmBookingBtn">
+              <button type="button" class="btn btn-light btn-block btn-lg" id="confirmBookingBtn">
                 <span class="btn-label">Confirmar cita</span>
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
@@ -829,10 +859,10 @@
         </svg>
       </div>
 
-      <span class="modal-eyebrow mono">CITA REGISTRADA · <strong id="modalBookingCode">#3N1K</strong></span>
-      <h3 class="modal-title" id="modalTitle">¡Tu cita quedó agendada!</h3>
+      <span class="modal-eyebrow mono">CITA RESERVADA CON ÉXITO · <strong id="modalBookingCode">#3N1K</strong></span>
+      <h3 class="modal-title" id="modalTitle">¡Cita reservada con éxito!</h3>
       <p class="modal-desc" id="modalDesc">
-        Tu horario ya quedó reservado en <strong>3N1K Barber</strong>. Si deseas, envíanos el comprobante por WhatsApp para agilizar la confirmación.
+        Tu horario quedó guardado en <strong>3N1K Barber</strong>. Te esperamos en la fecha elegida; si deseas, envía el comprobante por WhatsApp para agilizar la confirmación.
       </p>
 
       <div class="modal-summary" id="modalSummaryContent">
@@ -959,6 +989,9 @@
       </div>
     </div>
   </div>
+
+  <!-- Notificación Toast flotante -->
+  <div class="site-toast" id="siteToast" role="status" aria-live="polite"></div>
 
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>

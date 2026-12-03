@@ -10,6 +10,7 @@
   const CONFIG = window.APP_CONFIG;
   const API = window.PlatformAPI;
   const CUSTOMER_TOKEN_KEY = `bp_customer_jwt_${CONFIG.TENANT_SLUG || 'default'}`;
+  const ACTIVE_BOOKING_KEY = `bp_active_booking_${CONFIG.TENANT_SLUG || 'default'}`;
 
   const MONTHS_ES = [
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -39,6 +40,8 @@
     customer: null,
     customerBookings: [],
     pendingEnrollCampaignId: null,
+    activeBooking: null,
+    toastTimer: null,
 
     isLoading: true,
     isSubmitting: false,
@@ -67,6 +70,17 @@
     customerAccountLabel: document.getElementById('customerAccountLabel'),
     mobileCustomerBtn: document.getElementById('mobileCustomerBtn'),
     mobileCustomerLabel: document.getElementById('mobileCustomerLabel'),
+    headerBookCtaLabel: document.getElementById('headerBookCtaLabel'),
+    heroBookCtaLabel: document.getElementById('heroBookCtaLabel'),
+    activeBookingPanel: document.getElementById('activeBookingPanel'),
+    activeBookingCode: document.getElementById('activeBookingCode'),
+    activeBookingStatus: document.getElementById('activeBookingStatus'),
+    activeBookingLockNote: document.getElementById('activeBookingLockNote'),
+    activeBookingDetails: document.getElementById('activeBookingDetails'),
+    activeBookingWaBtn: document.getElementById('activeBookingWaBtn'),
+    activeBookingReceiptBtn: document.getElementById('activeBookingReceiptBtn'),
+    bookingLayout: document.getElementById('bookingLayout'),
+    siteToast: document.getElementById('siteToast'),
 
     servicesGrid: document.getElementById('servicesGrid'),
     extraServicesContainer: document.getElementById('extraServicesContainer'),
@@ -303,6 +317,19 @@
       state.customerBookings = me.bookings || [];
       if (me.campaigns) state.campaigns = me.campaigns;
       applyCustomerAutofill();
+
+      // Si el cliente tiene cuenta con una cita vigente (aunque haya reservado en otro dispositivo), bloquear aquí también
+      const todayIso = API.toIsoDate(new Date());
+      const activeFromAccount = state.customerBookings.find(
+        (b) => b.status !== 'cancelled' && b.date >= todayIso
+      );
+      if (activeFromAccount) {
+        saveActiveBooking({
+          ...activeFromAccount,
+          clientName: state.customer.fullName,
+          clientPhone: state.customer.phone,
+        });
+      }
     } catch {
       state.customerToken = '';
       state.customer = null;
@@ -311,7 +338,166 @@
     }
 
     updateCustomerUi();
+    renderActiveBookingState();
     renderCampaignsSection();
+  }
+
+  /* =========================================================================
+     GESTIÓN DE CITA ACTIVA EN EL CLIENTE (BLOQUEO HASTA QUE PASE EL DÍA)
+  ========================================================================= */
+  function showSiteToast(message) {
+    if (!el.siteToast) return;
+    el.siteToast.textContent = message;
+    el.siteToast.classList.add('is-visible');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      el.siteToast.classList.remove('is-visible');
+    }, 4200);
+  }
+
+  function isBookingStillLocked(booking) {
+    if (!booking || !booking.date || booking.status === 'cancelled') return false;
+    const todayIso = API.toIsoDate(new Date());
+    return booking.date >= todayIso;
+  }
+
+  function loadSavedActiveBooking() {
+    try {
+      const raw = localStorage.getItem(ACTIVE_BOOKING_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!isBookingStillLocked(parsed)) {
+        localStorage.removeItem(ACTIVE_BOOKING_KEY);
+        return null;
+      }
+      return parsed;
+    } catch {
+      localStorage.removeItem(ACTIVE_BOOKING_KEY);
+      return null;
+    }
+  }
+
+  function saveActiveBooking(booking) {
+    if (!isBookingStillLocked(booking)) {
+      clearActiveBooking();
+      return;
+    }
+    state.activeBooking = booking;
+    try {
+      localStorage.setItem(ACTIVE_BOOKING_KEY, JSON.stringify(booking));
+    } catch {}
+    renderActiveBookingState();
+  }
+
+  function clearActiveBooking() {
+    state.activeBooking = null;
+    try {
+      localStorage.removeItem(ACTIVE_BOOKING_KEY);
+    } catch {}
+    renderActiveBookingState();
+    el.bookingLayout?.querySelectorAll('.reveal').forEach((n) => n.classList.add('is-visible'));
+  }
+
+  async function verifySavedActiveBookingWithApi() {
+    if (!state.activeBooking || !state.activeBooking.code) return;
+    if (!isBookingStillLocked(state.activeBooking)) {
+      clearActiveBooking();
+      return;
+    }
+    try {
+      const live = await API.getPublicBookingStatus(CONFIG.TENANT_SLUG, state.activeBooking.code);
+      if (!live || !live.exists || live.status === 'cancelled' || live.date < API.toIsoDate(new Date())) {
+        clearActiveBooking();
+        return;
+      }
+      saveActiveBooking({
+        ...state.activeBooking,
+        status: live.status,
+        date: live.date,
+        startTime: live.startTime,
+        serviceName: live.serviceName || state.activeBooking.serviceName,
+        staffName: live.staffName || state.activeBooking.staffName,
+        totalPrice: live.totalPrice ?? state.activeBooking.totalPrice,
+        currency: live.currency || state.activeBooking.currency,
+      });
+    } catch (err) {
+      if (err && err.status === 404) {
+        clearActiveBooking();
+      }
+    }
+  }
+
+  function buildBookingWhatsAppUrl(booking) {
+    const datePretty = formatDateDisplay(API.parseIsoDate(booking.date));
+    const timePretty = API.formatTime12h(booking.startTime);
+    const bizName = (state.business && state.business.name) || '3N1K Barber';
+    const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
+    const waNum = API.cleanPhoneForWhatsApp(
+      (state.business && (state.business.whatsappNumber || state.business.phone)) || '5358883314'
+    );
+    const waText = [
+      `Hola ${bizName}, acabo de reservar mi cita:`,
+      `• Código: #${booking.code}`,
+      `• Servicio: ${booking.serviceName} (${API.formatMoney(booking.totalPrice, booking.currency || 'CUP')})`,
+      state.staff.length >= 2 && booking.staffName ? `• ${staffLabel}: ${booking.staffName}` : null,
+      `• Día: ${datePretty}`,
+      `• Hora: ${timePretty}`,
+      booking.clientName ? `• Nombre: ${booking.clientName}` : null,
+      booking.notes ? `• Notas: ${booking.notes}` : null,
+    ].filter(Boolean).join('\n');
+    return `https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`;
+  }
+
+  function renderActiveBookingState() {
+    const active = isBookingStillLocked(state.activeBooking) ? state.activeBooking : null;
+    if (!active && state.activeBooking) {
+      state.activeBooking = null;
+      try { localStorage.removeItem(ACTIVE_BOOKING_KEY); } catch {}
+    }
+
+    const locked = Boolean(active);
+    if (el.activeBookingPanel) el.activeBookingPanel.hidden = !locked;
+    if (el.bookingLayout) el.bookingLayout.hidden = locked;
+    if (el.headerBookCtaLabel) el.headerBookCtaLabel.textContent = locked ? 'Ver mi cita' : 'Pedir cita';
+    if (el.heroBookCtaLabel) el.heroBookCtaLabel.textContent = locked ? 'Ver mi cita agendada' : 'Reservar mi cita';
+
+    if (!locked) return;
+
+    const datePretty = formatDateDisplay(API.parseIsoDate(active.date));
+    const timePretty = API.formatTime12h(active.startTime);
+    const statusText = (STATUS_LABELS[active.status] || active.status || 'Pendiente').toUpperCase();
+    const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
+
+    if (el.activeBookingCode) el.activeBookingCode.textContent = `#${active.code}`;
+    if (el.activeBookingStatus) {
+      el.activeBookingStatus.textContent = statusText;
+      el.activeBookingStatus.classList.toggle('is-confirmed', active.status === 'confirmed' || active.status === 'completed');
+    }
+    if (el.activeBookingLockNote) {
+      el.activeBookingLockNote.innerHTML = `Tu cita está guardada para el <strong>${escapeHtml(datePretty)}</strong>. Podrás sacar una nueva cita una vez que pase ese día (o si el negocio la cancela).`;
+    }
+
+    const cells = [
+      ['Servicio', active.serviceName],
+      ['Día', datePretty],
+      ['Hora', timePretty],
+      ...(state.staff.length >= 2 && active.staffName ? [[staffLabel, active.staffName]] : []),
+      ['Total estimado', API.formatMoney(active.totalPrice, active.currency || 'CUP'), true],
+      ['Cliente', active.clientName || 'Registrado'],
+    ];
+
+    if (el.activeBookingDetails) {
+      el.activeBookingDetails.innerHTML = cells.map(([label, val, isAccent]) => `
+        <div class="active-detail-cell">
+          <span class="active-detail-label">${escapeHtml(label)}</span>
+          <span class="active-detail-value ${isAccent ? 'accent mono' : ''}">${escapeHtml(val)}</span>
+        </div>
+      `).join('');
+    }
+
+    if (el.activeBookingWaBtn) {
+      el.activeBookingWaBtn.href = buildBookingWhatsAppUrl(active);
+    }
   }
 
   function applyCustomerAutofill() {
@@ -1112,9 +1298,14 @@
   });
   el.clientNotes.addEventListener('input', (e) => { state.clientNotes = e.target.value; });
 
-  el.bookingForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function handleBookingSubmit(e) {
+    if (e) e.preventDefault();
     if (state.isSubmitting) return;
+    if (isBookingStillLocked(state.activeBooking)) {
+      renderActiveBookingState();
+      showSiteToast('Ya tienes una cita activa reservada.');
+      return;
+    }
     showBookingAlert('');
 
     const service = getSelectedService();
@@ -1165,6 +1356,12 @@
       if (!state.busyByStaffAndDate[booking.staffMemberId][booking.date]) state.busyByStaffAndDate[booking.staffMemberId][booking.date] = [];
       state.busyByStaffAndDate[booking.staffMemberId][booking.date].push(booking.startTime);
 
+      // Guardar cita activa en el cliente y ocultar el botón/formulario de reserva
+      saveActiveBooking(booking);
+      document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      // Mostrar notificación toast + popup modal de éxito garantizado
+      showSiteToast(`✓ ¡Cita reservada con éxito! Código #${booking.code}`);
       openConfirmationModal(booking);
 
       const nextAvailable = getAvailableSlotsForDate(state.selectedDate);
@@ -1175,6 +1372,12 @@
       renderSummary();
       if (state.customerToken) syncCustomerSession();
     } catch (err) {
+      if (err.code === 'ACTIVE_BOOKING_EXISTS' && err.data && err.data.existingBooking) {
+        saveActiveBooking(err.data.existingBooking);
+        showSiteToast(err.message);
+        openConfirmationModal(err.data.existingBooking);
+        return;
+      }
       showBookingAlert(err.message || 'No se pudo agendar tu cita.');
       if (err.code === 'SLOT_TAKEN' || err.code === 'DAY_CLOSED') await loadBootstrap(true);
     } finally {
@@ -1183,12 +1386,17 @@
       el.confirmBookingBtn.disabled = false;
       if (btnLabel) btnLabel.textContent = 'Confirmar cita';
     }
+  }
+
+  el.bookingForm.addEventListener('submit', handleBookingSubmit);
+  el.confirmBookingBtn.addEventListener('click', handleBookingSubmit);
+  el.activeBookingReceiptBtn?.addEventListener('click', () => {
+    if (state.activeBooking) openConfirmationModal(state.activeBooking);
   });
 
   function openConfirmationModal(booking) {
     const datePretty = formatDateDisplay(API.parseIsoDate(booking.date));
     const timePretty = API.formatTime12h(booking.startTime);
-    const bizName = (state.business && state.business.name) || '3N1K Barber';
     const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
 
     if (el.modalBookingCode) el.modalBookingCode.textContent = `#${booking.code}`;
@@ -1196,12 +1404,12 @@
     const rows = [
       ['Código', `#${escapeHtml(booking.code)}`],
       ['Servicio', escapeHtml(booking.serviceName)],
-      ...(state.staff.length >= 2 ? [[staffLabel, escapeHtml(booking.staffName)]] : []),
+      ...(state.staff.length >= 2 && booking.staffName ? [[staffLabel, escapeHtml(booking.staffName)]] : []),
       ['Día', datePretty],
       ['Hora', timePretty],
-      ['Cliente', escapeHtml(booking.clientName)],
-      ['Teléfono', escapeHtml(booking.clientPhone)],
-      ['Total estimado', API.formatMoney(booking.totalPrice, booking.currency)],
+      ['Cliente', escapeHtml(booking.clientName || 'Registrado')],
+      ...(booking.clientPhone ? [['Teléfono', escapeHtml(booking.clientPhone)]] : []),
+      ['Total estimado', API.formatMoney(booking.totalPrice, booking.currency || 'CUP')],
     ];
     if (booking.notes) rows.push(['Notas', escapeHtml(booking.notes)]);
 
@@ -1209,19 +1417,7 @@
       <div class="modal-summary-row"><span>${k}</span><strong>${v}</strong></div>
     `).join('');
 
-    const waNum = API.cleanPhoneForWhatsApp((state.business && (state.business.whatsappNumber || state.business.phone)) || '5358883314');
-    const waText = [
-      `Hola ${bizName}, acabo de reservar mi cita:`,
-      `• Código: #${booking.code}`,
-      `• Servicio: ${booking.serviceName} (${API.formatMoney(booking.totalPrice, booking.currency)})`,
-      state.staff.length >= 2 ? `• ${staffLabel}: ${booking.staffName}` : null,
-      `• Día: ${datePretty}`,
-      `• Hora: ${timePretty}`,
-      `• Nombre: ${booking.clientName}`,
-      booking.notes ? `• Notas: ${booking.notes}` : null,
-    ].filter(Boolean).join('\n');
-
-    if (el.modalWhatsappBtn) el.modalWhatsappBtn.href = `https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`;
+    if (el.modalWhatsappBtn) el.modalWhatsappBtn.href = buildBookingWhatsAppUrl(booking);
     openModalEl(el.bookingModal);
   }
 
@@ -1295,8 +1491,12 @@
     el.clientReferralCode.value = state.clientReferralCode;
   }
 
+  state.activeBooking = loadSavedActiveBooking();
   updateCustomerUi();
+  renderActiveBookingState();
   loadBootstrap(false).then(() => {
+    renderActiveBookingState();
+    verifySavedActiveBookingWithApi();
     if (state.customerToken) syncCustomerSession();
   });
 })();

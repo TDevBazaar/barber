@@ -112,6 +112,35 @@ public class BookingService
 
             if (!isAdmin)
             {
+                // Regla: el cliente no puede sacar otra cita hasta que pase el día de su cita activa
+                var today = CampaignService.Today(business);
+                var cleanPhoneDigits = new string(cleanPhone.Where(char.IsDigit).ToArray());
+
+                var upcomingBusinessBookings = await _db.Bookings
+                    .AsNoTracking()
+                    .Where(b => b.BusinessId == business.Id
+                                && b.Status != BookingStatuses.Cancelled
+                                && b.Date >= today)
+                    .OrderBy(b => b.Date)
+                    .ThenBy(b => b.StartTime)
+                    .ToListAsync();
+
+                var existingActive = upcomingBusinessBookings.FirstOrDefault(b =>
+                    (linkedCustomer is not null && b.CustomerAccountId == linkedCustomer.Id) ||
+                    (!string.IsNullOrEmpty(cleanPhoneDigits) &&
+                     new string((b.ClientPhone ?? string.Empty).Where(char.IsDigit).ToArray()) == cleanPhoneDigits));
+
+                if (existingActive is not null)
+                {
+                    return (
+                        false,
+                        409,
+                        "ACTIVE_BOOKING_EXISTS",
+                        $"Ya tienes una cita activa para el {existingActive.Date:dd/MM/yyyy} a las {existingActive.StartTime:HH:mm} (#{existingActive.Code}). Podrás reservar otra una vez que pase ese día.",
+                        ScheduleHelpers.ToBookingDto(existingActive)
+                    );
+                }
+
                 var businessClosedAllDay = dayBlocks.Any(b => b.StaffMemberId == null && b.StartTime == null);
                 if (businessClosedAllDay)
                     return (false, 409, "DAY_CLOSED", "El negocio está cerrado en la fecha seleccionada.", null);

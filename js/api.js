@@ -42,6 +42,7 @@ window.PlatformAPI = (() => {
       );
       err.status = response.status;
       err.code = (data && data.code) || `HTTP_${response.status}`;
+      err.data = data;
       throw err;
     }
 
@@ -156,6 +157,9 @@ window.PlatformAPI = (() => {
       token: customerToken,
     });
 
+  const getPublicBookingStatus = (slug, code) =>
+    request(`/api/public/${encodeURIComponent(slug)}/bookings/${encodeURIComponent(code)}`);
+
   const customerRegister = (slug, payload) =>
     request(`/api/public/${encodeURIComponent(slug)}/customers/register`, {
       method: 'POST',
@@ -250,6 +254,7 @@ window.PlatformAPI = (() => {
     getPublicBootstrap,
     getPublicCampaigns,
     createPublicBooking,
+    getPublicBookingStatus,
     customerRegister,
     customerLogin,
     customerMe,

@@ -2462,10 +2462,11 @@ fieldset {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
-  background-color: rgba(17, 17, 17, 0.56);
+  z-index: 1000;
+  background-color: rgba(17, 17, 17, 0.62);
   backdrop-filter: blur(8px);
-  display: flex;
+  -webkit-backdrop-filter: blur(8px);
+  display: none;
   align-items: center;
   justify-content: center;
   padding: 20px;
@@ -2475,6 +2476,7 @@ fieldset {
 }
 
 .modal-backdrop.is-open {
+  display: flex;
   opacity: 1;
   pointer-events: auto;
 }
@@ -2483,12 +2485,147 @@ fieldset {
   position: relative;
   width: 100%;
   max-width: 460px;
+  max-height: 92vh;
+  overflow-y: auto;
   background-color: var(--bg-surface);
   border-radius: var(--radius-lg);
   padding: 32px;
   box-shadow: 0 32px 70px -20px rgba(0, 0, 0, 0.35);
   transform: translateY(14px) scale(0.98);
   transition: transform 0.3s var(--ease-out);
+}
+
+/* Tarjeta de Cita Activa (cuando el cliente ya reservó) */
+.active-booking-panel {
+  max-width: 780px;
+  margin-inline: auto;
+}
+
+.active-booking-card {
+  background-color: var(--bg-obsidian);
+  color: var(--ink-inverse);
+  border-radius: var(--radius-lg);
+  padding: clamp(24px, 4vw, 38px);
+  box-shadow: var(--shadow-card);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.active-booking-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.active-booking-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.active-booking-status {
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  font-size: 0.7rem;
+  letter-spacing: 0.14em;
+  background-color: rgba(182, 143, 89, 0.2);
+  color: #E2C391;
+  border: 1px solid rgba(182, 143, 89, 0.4);
+}
+
+.active-booking-status.is-confirmed {
+  background-color: rgba(46, 125, 79, 0.24);
+  color: #9EE2B8;
+  border-color: rgba(46, 125, 79, 0.5);
+}
+
+.active-booking-note {
+  margin: 0 0 24px;
+  font-size: 0.92rem;
+  color: var(--ink-inverse-muted);
+  line-height: 1.6;
+}
+
+.active-booking-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-inverse);
+  margin-bottom: 24px;
+}
+
+.active-detail-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.active-detail-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-inverse-muted);
+}
+
+.active-detail-value {
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--ink-inverse);
+}
+
+.active-detail-value.accent {
+  color: #E2C391;
+}
+
+.active-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* Notificación Toast flotante */
+.site-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1100;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 14px 20px;
+  border-radius: var(--radius-sm);
+  background-color: #143B26;
+  color: #F6F4F0;
+  border: 1px solid rgba(158, 226, 184, 0.35);
+  font-size: 0.9rem;
+  font-weight: 500;
+  box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.28s var(--ease-out);
+}
+
+.site-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (max-width: 768px) {
+  .active-booking-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .active-booking-actions {
+    flex-direction: column;
+  }
+  .active-booking-actions .btn {
+    width: 100%;
+  }
 }
 
 .modal-backdrop.is-open .modal-card {

@@ -192,8 +192,52 @@ public class PublicController : ControllerBase
         );
 
         if (!result.Ok)
-            return StatusCode(result.StatusCode, new { code = result.Code, error = result.Error });
+            return StatusCode(result.StatusCode, new
+            {
+                code = result.Code,
+                error = result.Error,
+                existingBooking = result.Booking,
+            });
 
         return StatusCode(201, new { booking = result.Booking });
+    }
+
+    /// <summary>
+    /// Permite a la web cliente consultar el estado de su cita guardada localmente
+    /// (ej. para desbloquear nuevas reservas si el dueño la canceló) sin exponer PII.
+    /// </summary>
+    [HttpGet("bookings/{code}")]
+    public async Task<IActionResult> GetBookingStatus(string slug, string code)
+    {
+        var cleanSlug = slug.Trim().ToLowerInvariant();
+        var cleanCode = (code ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(cleanCode))
+            return BadRequest(new { error = "Código inválido." });
+
+        var business = await _db.Businesses
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.Slug == cleanSlug && b.IsActive);
+        if (business is null)
+            return NotFound(new { error = "Negocio no encontrado." });
+
+        var booking = await _db.Bookings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.BusinessId == business.Id && b.Code == cleanCode);
+
+        if (booking is null)
+            return NotFound(new { exists = false });
+
+        return Ok(new
+        {
+            exists = true,
+            code = booking.Code,
+            date = ScheduleHelpers.FormatDate(booking.Date),
+            startTime = ScheduleHelpers.FormatTime(booking.StartTime),
+            status = booking.Status,
+            serviceName = booking.ServiceNameSnapshot,
+            staffName = booking.StaffNameSnapshot,
+            totalPrice = booking.TotalPrice,
+            currency = booking.Currency,
+        });
     }
 }
