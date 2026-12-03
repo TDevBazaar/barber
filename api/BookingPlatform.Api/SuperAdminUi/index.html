@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>SuperAdmin — Plataforma Multi-Tenant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F6F4F0;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #ECE9E2;
+      --bg-obsidian: #111111;
+      --ink-primary: #111111;
+      --ink-secondary: #5B5852;
+      --ink-muted: #8C8880;
+      --ink-inverse: #F6F4F0;
+      --ink-inverse-muted: #A39E95;
+      --accent: #B68F59;
+      --accent-deep: #967240;
+      --accent-soft: rgba(182, 143, 89, 0.14);
+      --border: rgba(17, 17, 17, 0.10);
+      --border-strong: rgba(17, 17, 17, 0.24);
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --radius-sm: 12px;
+      --radius-md: 18px;
+      --radius-lg: 24px;
+      --radius-pill: 9999px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    [hidden] { display: none !important; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 clamp(18px, 4vw, 36px); }
+
+    /* Botones */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border-radius: var(--radius-pill); font-weight: 500; font-size: 0.9rem;
+      border: 1px solid transparent; padding: 11px 20px; transition: all 0.2s ease; white-space: nowrap;
+    }
+    .btn-sm { padding: 8px 15px; font-size: 0.83rem; }
+    .btn-block { width: 100%; }
+    .btn-primary { background: var(--bg-obsidian); color: var(--ink-inverse); }
+    .btn-primary:hover { background: #262622; }
+    .btn-ghost { background: transparent; border-color: var(--border-strong); color: var(--ink-primary); }
+    .btn-ghost:hover { border-color: var(--ink-primary); background: rgba(17,17,17,0.04); }
+    .btn:disabled { opacity: 0.6; pointer-events: none; }
+
+    /* Login */
+    .login-wrap {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .login-card {
+      width: 100%; max-width: 430px; background: var(--bg-surface);
+      border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 36px 32px;
+      box-shadow: 0 24px 60px -28px rgba(17,17,17,0.18);
+    }
+    .eyebrow {
+      display: inline-block; font-size: 0.68rem; letter-spacing: 0.16em;
+      color: var(--accent-deep); margin-bottom: 8px;
+    }
+    .login-title { margin: 0 0 8px; font-size: 1.65rem; letter-spacing: -0.03em; }
+    .login-desc { margin: 0 0 24px; font-size: 0.9rem; color: var(--ink-secondary); }
+
+    /* Campos */
+    .stack { display: flex; flex-direction: column; gap: 15px; }
+    .two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+    .three-col { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field-label { font-size: 0.82rem; font-weight: 500; }
+    .field-input {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg-canvas); font-size: 0.9rem;
+    }
+    .field-input:focus { outline: none; border-color: var(--ink-primary); background: #fff; }
+    .field-error { color: #A63A2E; font-size: 0.8rem; min-height: 0; }
+    .divider { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+
+    /* Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 30; height: 70px; display: flex; align-items: center;
+      background: rgba(17, 17, 17, 0.96); color: var(--ink-inverse);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; }
+    .brand-lockup { display: flex; align-items: center; gap: 12px; }
+    .brand-badge {
+      padding: 4px 10px; border-radius: var(--radius-pill); background: rgba(182,143,89,0.2);
+      color: #E2C391; font-size: 0.68rem; letter-spacing: 0.14em;
+    }
+    .topbar .btn-ghost { border-color: rgba(246,244,240,0.26); color: var(--ink-inverse); }
+    .topbar .btn-ghost:hover { background: rgba(246,244,240,0.1); border-color: var(--ink-inverse); }
+    .topbar .btn-light { background: var(--bg-canvas); color: var(--ink-primary); }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; }
+
+    .main { padding: 30px 0 64px; }
+
+    /* KPIs */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .kpi-card {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 20px 22px; display: flex; flex-direction: column; gap: 5px;
+    }
+    .kpi-card-dark { background: var(--bg-obsidian); border-color: var(--bg-obsidian); color: var(--ink-inverse); }
+    .kpi-label { font-size: 0.68rem; letter-spacing: 0.14em; color: var(--ink-muted); }
+    .kpi-card-dark .kpi-label { color: var(--accent); }
+    .kpi-val { font-size: 1.7rem; font-weight: 600; letter-spacing: -0.02em; }
+    .kpi-card-dark .kpi-val { color: #E2C391; }
+    .kpi-sub { font-size: 0.78rem; color: var(--ink-secondary); }
+    .kpi-card-dark .kpi-sub { color: var(--ink-inverse-muted); }
+
+    /* Toolbar & Grid */
+    .section-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; margin-bottom: 20px;
+    }
+    .section-title { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; }
+    .section-sub { margin: 3px 0 0; font-size: 0.88rem; color: var(--ink-secondary); }
+
+    .tenants-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+    .tenant-card {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 22px; display: flex; flex-direction: column; gap: 12px;
+    }
+    .tenant-card.is-paused { opacity: 0.64; }
+    .tenant-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .tenant-name { margin: 0; font-size: 1.08rem; font-weight: 600; }
+    .tenant-slug { font-size: 0.78rem; color: var(--ink-muted); }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      padding: 3px 9px; border-radius: var(--radius-pill); background: var(--bg-subtle);
+      font-family: var(--font-mono); font-size: 0.68rem; color: var(--ink-secondary);
+    }
+    .pill-green { background: rgba(46,125,79,0.14); color: #21633D; }
+    .pill-red { background: rgba(180,75,62,0.14); color: #9A3B30; }
+    .pill-accent { background: var(--accent-soft); color: var(--accent-deep); }
+    .tenant-meta { margin: 0; font-size: 0.84rem; color: var(--ink-secondary); line-height: 1.55; }
+    .tenant-actions {
+      margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; gap: 8px;
+    }
+    .chip {
+      padding: 7px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+      background: var(--bg-canvas); font-size: 0.78rem; font-weight: 500; transition: all 0.18s ease;
+    }
+    .chip:hover { border-color: var(--ink-primary); background: #fff; }
+    .chip-dark { background: var(--bg-obsidian); border-color: var(--bg-obsidian); color: var(--ink-inverse); }
+    .chip-dark:hover { background: #262622; color: #fff; }
+    .chip-danger { color: #9A3B30; }
+    .chip-danger:hover { border-color: #9A3B30; background: rgba(180,75,62,0.08); }
+
+    /* Inspector de negocio seleccionado */
+    .inspector-banner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 16px 20px; border-radius: var(--radius-md); background: var(--bg-obsidian);
+      color: var(--ink-inverse); margin-bottom: 22px;
+    }
+    .inspector-banner .btn-ghost { border-color: rgba(246,244,240,0.3); color: var(--ink-inverse); }
+    .inspector-tabs {
+      display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 10px 16px; border: 0; background: none; font-size: 0.9rem; font-weight: 500;
+      color: var(--ink-secondary); border-bottom: 2px solid transparent; white-space: nowrap;
+    }
+    .tab-btn.is-active { color: var(--ink-primary); font-weight: 600; border-bottom-color: var(--ink-primary); }
+    .panel-card {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 22px;
+    }
+    .list-stack { display: flex; flex-direction: column; gap: 10px; }
+    .list-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas);
+    }
+    .empty {
+      padding: 40px 20px; text-align: center; border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md); color: var(--ink-secondary); font-size: 0.9rem;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 80; background: rgba(17,17,17,0.58);
+      backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-card {
+      position: relative; width: 100%; max-width: 580px; max-height: 90vh; overflow-y: auto;
+      background: var(--bg-surface); border-radius: var(--radius-lg); padding: 30px;
+      box-shadow: 0 32px 70px -20px rgba(0,0,0,0.38);
+    }
+    .modal-close {
+      position: absolute; top: 16px; right: 16px; width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid var(--border); background: var(--bg-canvas);
+    }
+    .modal-title { margin: 0 0 18px; font-size: 1.35rem; letter-spacing: -0.02em; }
+
+    /* Toast */
+    .toast {
+      position: fixed; right: 22px; bottom: 22px; z-index: 120; padding: 12px 18px;
+      border-radius: var(--radius-sm); background: var(--bg-obsidian); color: var(--ink-inverse);
+      font-size: 0.86rem; box-shadow: 0 18px 40px -12px rgba(0,0,0,0.4);
+      opacity: 0; transform: translateY(10px); pointer-events: none; transition: all 0.25s ease;
+    }
+    .toast.is-visible { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 900px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .kpi-grid, .two-col, .three-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- LOGIN SUPERADMIN -->
+  <main class="login-wrap" id="loginView">
+    <div class="login-card">
+      <span class="eyebrow mono">CONSOLA PRIVADA · SERVIDA POR API .NET</span>
+      <h1 class="login-title">SuperAdmin</h1>
+      <p class="login-desc">Acceso exclusivo del propietario de la plataforma para crear, activar y auditar negocios clientes.</p>
+
+      <form id="loginForm" class="stack" novalidate>
+        <div class="field">
+          <label for="saEmail" class="field-label">Correo SuperAdmin</label>
+          <input type="email" id="saEmail" class="field-input" placeholder="superadmin@plataforma.local" required />
+        </div>
+        <div class="field">
+          <label for="saPassword" class="field-label">Contraseña</label>
+          <input type="password" id="saPassword" class="field-input mono" placeholder="••••••••" required />
+          <span class="field-error" id="loginError"></span>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="loginBtn">Entrar a consola</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- CONSOLA SUPERADMIN -->
+  <div id="appView" hidden>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div class="brand-lockup">
+          <strong style="letter-spacing:0.12em;">BOOKING PLATFORM</strong>
+          <span class="brand-badge mono">SUPERADMIN</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshBtn">Actualizar</button>
+          <button type="button" class="btn btn-light btn-sm" id="logoutBtn">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container main">
+      <!-- VISTA PRINCIPAL: TODOS LOS NEGOCIOS CLIENTES -->
+      <div id="tenantsOverview">
+        <section class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label mono">NEGOCIOS TOTALES</span>
+            <strong class="kpi-val mono" id="kpiTotalTenants">0</strong>
+            <span class="kpi-sub">Clientes registrados</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label mono">ACTIVOS</span>
+            <strong class="kpi-val mono" id="kpiActiveTenants">0</strong>
+            <span class="kpi-sub">Operando en producción</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label mono">PAUSADOS</span>
+            <strong class="kpi-val mono" id="kpiPausedTenants">0</strong>
+            <span class="kpi-sub">Suscripción suspendida</span>
+          </article>
+          <article class="kpi-card kpi-card-dark">
+            <span class="kpi-label mono">CITAS EN PLATAFORMA</span>
+            <strong class="kpi-val mono" id="kpiTotalBookings">0</strong>
+            <span class="kpi-sub">Total acumulado</span>
+          </article>
+        </section>
+
+        <div class="section-bar">
+          <div>
+            <h1 class="section-title">Negocios clientes</h1>
+            <p class="section-sub">Crea negocios de cualquier rubro (barberías, salones, clínicas, spas) y asigna su <code>TENANT_SLUG</code> al frontend.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="openNewTenantBtn">+ Nuevo negocio cliente</button>
+        </div>
+
+        <div class="tenants-grid" id="tenantsGrid">
+          <div class="empty">Cargando negocios…</div>
+        </div>
+      </div>
+
+      <!-- VISTA INSPECTOR DE UN NEGOCIO CLIENTE -->
+      <div id="tenantInspector" hidden>
+        <div class="inspector-banner">
+          <div>
+            <span class="mono" style="color:#E2C391;font-size:0.72rem;letter-spacing:0.14em;">MODO SOPORTE · INSPECCIONANDO NEGOCIO</span>
+            <h2 style="margin:4px 0 0;font-size:1.25rem;" id="inspectorBizTitle">—</h2>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="backToOverviewBtn">← Volver a negocios</button>
+        </div>
+
+        <div class="inspector-tabs">
+          <button type="button" class="tab-btn is-active" data-itab="bookings">Citas</button>
+          <button type="button" class="tab-btn" data-itab="services">Servicios</button>
+          <button type="button" class="tab-btn" data-itab="staff">Equipo</button>
+        </div>
+
+        <div class="panel-card">
+          <div id="itab-bookings" class="list-stack"></div>
+          <div id="itab-services" class="list-stack" hidden></div>
+          <div id="itab-staff" class="list-stack" hidden></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL NUEVO NEGOCIO CLIENTE -->
+  <div class="modal-backdrop" id="newTenantModal" hidden>
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="closeNewTenantModal" aria-label="Cerrar">✕</button>
+      <span class="eyebrow mono">ALTA DE NUEVO CLIENTE</span>
+      <h3 class="modal-title">Crear negocio en la API</h3>
+      <form id="newTenantForm" class="stack">
+        <div class="two-col">
+          <div class="field">
+            <label for="tnName" class="field-label">Nombre del negocio</label>
+            <input type="text" id="tnName" class="field-input" placeholder="Ej. Studio Nails Habana" required />
+          </div>
+          <div class="field">
+            <label for="tnSlug" class="field-label">Slug único (TENANT_SLUG)</label>
+            <input type="text" id="tnSlug" class="field-input mono" placeholder="studio-nails" required />
+          </div>
+        </div>
+        <div class="three-col">
+          <div class="field">
+            <label for="tnType" class="field-label">Rubro</label>
+            <select id="tnType" class="field-input">
+              <option value="barbershop">Barbería</option>
+              <option value="salon">Salón / Uñas</option>
+              <option value="spa">Spa / Estética</option>
+              <option value="clinic">Clínica / Consulta</option>
+              <option value="studio">Estudio</option>
+              <option value="general">General</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tnCurrency" class="field-label">Moneda</label>
+            <input type="text" id="tnCurrency" class="field-input mono" value="CUP" required />
+          </div>
+          <div class="field">
+            <label for="tnPhone" class="field-label">Teléfono / WhatsApp</label>
+            <input type="tel" id="tnPhone" class="field-input mono" placeholder="+53 5..." />
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="tnStaffSingular" class="field-label">Profesional (singular)</label>
+            <input type="text" id="tnStaffSingular" class="field-input" value="Especialista" />
+          </div>
+          <div class="field">
+            <label for="tnStaffPlural" class="field-label">Profesional (plural)</label>
+            <input type="text" id="tnStaffPlural" class="field-input" value="Especialistas" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="tnAddress" class="field-label">Dirección</label>
+          <input type="text" id="tnAddress" class="field-input" placeholder="Dirección del negocio" />
+        </div>
+        <hr class="divider" />
+        <div class="two-col">
+          <div class="field">
+            <label for="tnOwnerEmail" class="field-label">Correo del dueño</label>
+            <input type="email" id="tnOwnerEmail" class="field-input" placeholder="dueno@negocio.com" required />
+          </div>
+          <div class="field">
+            <label for="tnOwnerPass" class="field-label">Contraseña inicial</label>
+            <input type="password" id="tnOwnerPass" class="field-input mono" placeholder="Mínimo 6 caracteres" required />
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="tnOwnerName" class="field-label">Nombre del dueño</label>
+            <input type="text" id="tnOwnerName" class="field-input" placeholder="Ej. Laura Gómez" />
+          </div>
+          <div class="field">
+            <label for="tnInitialStaff" class="field-label">Profesional inicial</label>
+            <input type="text" id="tnInitialStaff" class="field-input" placeholder="Ej. Laura / Principal" />
+          </div>
+        </div>
+        <span class="field-error" id="newTenantError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="createTenantBtn">Crear negocio cliente</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const SESSION_KEY = 'bp_superadmin_jwt_v1';
+      const state = { token: '', tenants: [], inspected: null, toastTimer: null };
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+      function toast(msg) {
+        $('toast').textContent = msg;
+        $('toast').classList.add('is-visible');
+        clearTimeout(state.toastTimer);
+        state.toastTimer = setTimeout(() => $('toast').classList.remove('is-visible'), 2800);
+      }
+
+      async function api(path, { method = 'GET', body = null, businessId = null } = {}) {
+        const headers = {};
+        if (body !== null) headers['Content-Type'] = 'application/json';
+        if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
+        if (businessId) headers['X-Business-Id'] = businessId;
+
+        const res = await fetch(path, { method, headers, body: body !== null ? JSON.stringify(body) : undefined });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) throw new Error((data && (data.error || data.title)) || `Error HTTP ${res.status}`);
+        return data;
+      }
+
+      async function loadTenants() {
+        state.tenants = await api('/api/superadmin/businesses');
+        const active = state.tenants.filter((t) => t.isActive).length;
+        const paused = state.tenants.length - active;
+        const totalBookings = state.tenants.reduce((sum, t) => sum + (t.totalBookingsCount || 0), 0);
+
+        $('kpiTotalTenants').textContent = state.tenants.length;
+        $('kpiActiveTenants').textContent = active;
+        $('kpiPausedTenants').textContent = paused;
+        $('kpiTotalBookings').textContent = totalBookings;
+
+        if (!state.tenants.length) {
+          $('tenantsGrid').innerHTML = '<div class="empty">No hay negocios registrados aún.</div>';
+          return;
+        }
+
+        $('tenantsGrid').innerHTML = state.tenants.map((t) => `
+          <article class="tenant-card ${!t.isActive ? 'is-paused' : ''}">
+            <div class="tenant-top">
+              <div>
+                <h3 class="tenant-name">${esc(t.name)}</h3>
+                <span class="tenant-slug mono">TENANT_SLUG: ${esc(t.slug)}</span>
+              </div>
+              <span class="pill ${t.isActive ? 'pill-green' : 'pill-red'}">${t.isActive ? 'ACTIVO' : 'PAUSADO'}</span>
+            </div>
+            <div class="pills">
+              <span class="pill">${esc(t.businessType)}</span>
+              <span class="pill">${esc(t.currency)}</span>
+              <span class="pill">${t.activeServicesCount} servicios</span>
+              <span class="pill">${t.activeStaffCount} profesionales</span>
+              <span class="pill pill-accent">${t.totalBookingsCount} citas</span>
+            </div>
+            <p class="tenant-meta">
+              Dueño: <strong>${esc(t.ownerEmail || '—')}</strong><br/>
+              Teléfono: <span class="mono">${esc(t.phone || '—')}</span>
+            </p>
+            <div class="tenant-actions">
+              <button type="button" class="chip chip-dark" data-inspect="${t.id}">Inspeccionar</button>
+              <button type="button" class="chip" data-copy-slug="${esc(t.slug)}">Copiar slug</button>
+              <button type="button" class="chip ${t.isActive ? 'chip-danger' : ''}" data-toggle="${t.id}" data-next="${!t.isActive}">
+                ${t.isActive ? 'Pausar cuenta' : 'Reactivar'}
+              </button>
+            </div>
+          </article>
+        `).join('');
+      }
+
+      async function openInspector(tenantId) {
+        const tenant = state.tenants.find((t) => t.id === tenantId);
+        if (!tenant) return;
+        state.inspected = tenant;
+        $('inspectorBizTitle').textContent = `${tenant.name} (${tenant.slug})`;
+        $('tenantsOverview').hidden = true;
+        $('tenantInspector').hidden = false;
+
+        const [bookings, services, staff] = await Promise.all([
+          api('/api/admin/bookings', { businessId: tenant.id }),
+          api('/api/admin/services', { businessId: tenant.id }),
+          api('/api/admin/staff', { businessId: tenant.id }),
+        ]);
+
+        $('itab-bookings').innerHTML = bookings.length
+          ? bookings.map((b) => `
+              <div class="list-row">
+                <div>
+                  <strong>${esc(b.clientName)}</strong> · <span class="mono">${esc(b.date)} ${esc(b.startTime)}</span><br/>
+                  <span style="font-size:0.84rem;color:var(--ink-secondary);">${esc(b.serviceName)} (${b.totalPrice} ${esc(b.currency)}) · ${esc(b.staffName)}</span>
+                </div>
+                <span class="pill">${esc(b.status)}</span>
+              </div>`).join('')
+          : '<div class="empty">Este negocio aún no tiene citas registradas.</div>';
+
+        $('itab-services').innerHTML = services.length
+          ? services.map((s) => `
+              <div class="list-row">
+                <div>
+                  <strong>${esc(s.name)}</strong> · <span class="mono">${s.price} ${esc(tenant.currency)}</span><br/>
+                  <span style="font-size:0.84rem;color:var(--ink-secondary);">${esc(s.description || 'Sin descripción')}</span>
+                </div>
+                <span class="pill ${s.isActive ? 'pill-green' : 'pill-red'}">${s.isActive ? 'Activo' : 'Oculto'}</span>
+              </div>`).join('')
+          : '<div class="empty">Sin servicios.</div>';
+
+        $('itab-staff').innerHTML = staff.length
+          ? staff.map((st) => `
+              <div class="list-row">
+                <div>
+                  <strong>${esc(st.name)}</strong><br/>
+                  <span style="font-size:0.84rem;color:var(--ink-secondary);">${esc(st.specialty || 'Atención general')}</span>
+                </div>
+                <span class="pill ${st.isActive ? 'pill-green' : 'pill-red'}">${st.isActive ? 'Activo' : 'Inactivo'}</span>
+              </div>`).join('')
+          : '<div class="empty">Sin profesionales.</div>';
+      }
+
+      function enterApp() {
+        $('loginView').hidden = true;
+        $('appView').hidden = false;
+        loadTenants().catch((err) => toast(err.message));
+      }
+
+      $('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('loginError').textContent = '';
+        $('loginBtn').disabled = true;
+        try {
+          const res = await api('/api/auth/login', {
+            method: 'POST',
+            body: { email: $('saEmail').value.trim(), password: $('saPassword').value },
+          });
+          if (res.user.role !== 'SuperAdmin') {
+            throw new Error('Esta consola es exclusiva para cuentas SuperAdmin.');
+          }
+          state.token = res.token;
+          sessionStorage.setItem(SESSION_KEY, res.token);
+          enterApp();
+        } catch (err) {
+          $('loginError').textContent = err.message;
+        } finally {
+          $('loginBtn').disabled = false;
+        }
+      });
+
+      $('logoutBtn').addEventListener('click', () => {
+        state.token = '';
+        sessionStorage.removeItem(SESSION_KEY);
+        $('saPassword').value = '';
+        $('appView').hidden = true;
+        $('loginView').hidden = false;
+      });
+
+      $('refreshBtn').addEventListener('click', async () => {
+        try {
+          if (!$('tenantInspector').hidden && state.inspected) await openInspector(state.inspected.id);
+          else await loadTenants();
+          toast('Datos actualizados');
+        } catch (err) { toast(err.message); }
+      });
+
+      $('backToOverviewBtn').addEventListener('click', () => {
+        state.inspected = null;
+        $('tenantInspector').hidden = true;
+        $('tenantsOverview').hidden = false;
+        loadTenants();
+      });
+
+      document.querySelectorAll('[data-itab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-itab');
+          document.querySelectorAll('[data-itab]').forEach((b) => b.classList.toggle('is-active', b === btn));
+          ['bookings', 'services', 'staff'].forEach((k) => { $('itab-' + k).hidden = k !== target; });
+        });
+      });
+
+      document.addEventListener('click', async (e) => {
+        const inspect = e.target.closest('[data-inspect]');
+        if (inspect) {
+          openInspector(inspect.getAttribute('data-inspect')).catch((err) => toast(err.message));
+          return;
+        }
+        const copy = e.target.closest('[data-copy-slug]');
+        if (copy) {
+          const slug = copy.getAttribute('data-copy-slug');
+          navigator.clipboard?.writeText(slug).catch(() => {});
+          toast(`Slug copiado: ${slug}`);
+          return;
+        }
+        const toggle = e.target.closest('[data-toggle]');
+        if (toggle) {
+          const id = toggle.getAttribute('data-toggle');
+          const next = toggle.getAttribute('data-next') === 'true';
+          try {
+            await api(`/api/superadmin/businesses/${id}/status`, { method: 'PATCH', body: { isActive: next } });
+            await loadTenants();
+            toast(next ? 'Negocio reactivado' : 'Negocio pausado');
+          } catch (err) { toast(err.message); }
+        }
+      });
+
+      // Modal alta cliente
+      $('openNewTenantBtn').addEventListener('click', () => {
+        $('newTenantForm').reset();
+        $('tnCurrency').value = 'CUP';
+        $('tnStaffSingular').value = 'Especialista';
+        $('tnStaffPlural').value = 'Especialistas';
+        $('tnSlug').dataset.manual = '';
+        $('newTenantError').textContent = '';
+        $('newTenantModal').hidden = false;
+      });
+      $('closeNewTenantModal').addEventListener('click', () => { $('newTenantModal').hidden = true; });
+      $('tnName').addEventListener('input', () => {
+        if (!$('tnSlug').dataset.manual) {
+          $('tnSlug').value = $('tnName').value.toLowerCase().normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        }
+      });
+      $('tnSlug').addEventListener('input', () => { $('tnSlug').dataset.manual = '1'; });
+
+      $('newTenantForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('newTenantError').textContent = '';
+        $('createTenantBtn').disabled = true;
+        try {
+          await api('/api/superadmin/businesses', {
+            method: 'POST',
+            body: {
+              slug: $('tnSlug').value.trim(),
+              name: $('tnName').value.trim(),
+              businessType: $('tnType').value,
+              currency: $('tnCurrency').value.trim() || 'CUP',
+              phone: $('tnPhone').value.trim(),
+              whatsappNumber: $('tnPhone').value.trim(),
+              address: $('tnAddress').value.trim(),
+              staffLabelSingular: $('tnStaffSingular').value.trim() || 'Especialista',
+              staffLabelPlural: $('tnStaffPlural').value.trim() || 'Especialistas',
+              ownerEmail: $('tnOwnerEmail').value.trim(),
+              ownerPassword: $('tnOwnerPass').value,
+              ownerFullName: $('tnOwnerName').value.trim(),
+              initialStaffName: $('tnInitialStaff').value.trim(),
+            },
+          });
+          $('newTenantModal').hidden = true;
+          await loadTenants();
+          toast('Negocio cliente creado');
+        } catch (err) {
+          $('newTenantError').textContent = err.message;
+        } finally {
+          $('createTenantBtn').disabled = false;
+        }
+      });
+
+      // Restaurar sesión SuperAdmin
+      const saved = sessionStorage.getItem(SESSION_KEY);
+      if (saved) {
+        state.token = saved;
+        api('/api/auth/me')
+          .then((user) => {
+            if (user.role === 'SuperAdmin') enterApp();
+            else sessionStorage.removeItem(SESSION_KEY);
+          })
+          .catch(() => sessionStorage.removeItem(SESSION_KEY));
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+using System.Text.Json;
+using BookingPlatform.Api.Entities;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace BookingPlatform.Api.Data;
+
+public static class DbSeeder
+{
+    public static async Task SeedAsync(AppDbContext db, IConfiguration config)
+    {
+        await db.Database.EnsureCreatedAsync();
+        await EnsureSqliteCampaignSchemaAsync(db);
+
+        var hasher = new PasswordHasher<User>();
+
+        // 1. Crear SuperAdmin de la plataforma si no existe
+        var superEmail = (config["Seed:SuperAdminEmail"] ?? "superadmin@plataforma.local").Trim().ToLowerInvariant();
+        var superPass = config["Seed:SuperAdminPassword"] ?? "SuperAdmin123!";
+
+        if (!await db.Users.AnyAsync(u => u.Role == Roles.SuperAdmin))
+        {
+            var superAdmin = new User
+            {
+                Email = superEmail,
+                FullName = "Administrador de Plataforma",
+                Role = Roles.SuperAdmin,
+                IsActive = true,
+            };
+            superAdmin.PasswordHash = hasher.HashPassword(superAdmin, superPass);
+            db.Users.Add(superAdmin);
+        }
+
+        // 2. Crear negocio inicial 3N1K Barber si no existe
+        if (!await db.Businesses.AnyAsync(b => b.Slug == "3n1k-barber"))
+        {
+            var business = new Business
+            {
+                Slug = "3n1k-barber",
+                Name = "3N1K Barber",
+                BusinessType = "barbershop",
+                Tagline = "Precisión en cada trazo, estilo sin exceso.",
+                Address = "Rodríguez #73, Apartamento 5",
+                AddressDetails = "Entre Rabí y San Indalecio, Santo Suárez, 10 de Octubre",
+                Phone = "+53 58883314",
+                WhatsappNumber = "5358883314",
+                Currency = "CUP",
+                TimeZone = "America/Havana",
+                StaffLabelSingular = "Barbero",
+                StaffLabelPlural = "Barberos",
+                WorkDaysCsv = "1,2,3,4,5,6",
+                OpenTime = new TimeOnly(9, 0),
+                CloseTime = new TimeOnly(20, 0),
+                BreakEnabled = true,
+                BreakStart = new TimeOnly(12, 30),
+                BreakEnd = new TimeOnly(13, 30),
+                SlotIntervalMinutes = 45,
+                MaxDaysAhead = 30,
+                MinNoticeMinutes = 30,
+                AllowedOriginsCsv = "*",
+                IsActive = true,
+            };
+
+            db.Businesses.Add(business);
+
+            // Usuario dueño de 3N1K Barber
+            var ownerEmail = (config["Seed:DefaultOwnerEmail"] ?? "admin@3n1kbarber.local").Trim().ToLowerInvariant();
+            var ownerPass = config["Seed:DefaultOwnerPassword"] ?? "3N1K2026!";
+
+            var owner = new User
+            {
+                BusinessId = business.Id,
+                Email = ownerEmail,
+                FullName = "Dueño 3N1K Barber",
+                Role = Roles.Owner,
+                IsActive = true,
+            };
+            owner.PasswordHash = hasher.HashPassword(owner, ownerPass);
+            db.Users.Add(owner);
+
+            // Barbero principal (si luego agrega más barberos en admin.html, aparece el selector automáticamente)
+            db.StaffMembers.Add(new StaffMember
+            {
+                BusinessId = business.Id,
+                Name = "Barbero Principal",
+                Specialty = "Degradados, corte clásico y perfilado de barba",
+                Bio = "Atención personalizada con cita previa.",
+                IsActive = true,
+                SortOrder = 1,
+                UseBusinessSchedule = true,
+            });
+
+            // Los 4 servicios oficiales de 3N1K Barber
+            db.Services.AddRange(
+                new ServiceItem
+                {
+                    BusinessId = business.Id,
+                    Name = "Corte Tradicional",
+                    BadgeText = "01 · CLÁSICO",
+                    Description = "Corte simple sin degradados. Limpio, equilibrado y atemporal, ideal para un acabado sobrio y prolijo.",
+                    FeaturesJson = JsonSerializer.Serialize(new[]
+                    {
+                        "Corte clásico a tijera y/o máquina",
+                        "Sin degradados (fade)",
+                        "Limpieza de contornos y cuello",
+                    }),
+                    Price = 600,
+                    DurationMinutes = 30,
+                    IsFeatured = false,
+                    IsExtra = false,
+                    AllowExtraAddons = true,
+                    SortOrder = 1,
+                    IsActive = true,
+                },
+                new ServiceItem
+                {
+                    BusinessId = business.Id,
+                    Name = "Corte de Estilo",
+                    BadgeText = "02 · POPULAR",
+                    Description = "Cortes populares con degradados precisos y modernos. Incluye perfilado limpio de cejas.",
+                    FeaturesJson = JsonSerializer.Serialize(new[]
+                    {
+                        "Degradados modernos (fade, taper, crop)",
+                        "Incluye diseño y perfilado de cejas",
+                        "Acabado nítido y definido",
+                    }),
+                    Price = 800,
+                    DurationMinutes = 45,
+                    IsFeatured = true,
+                    IsExtra = false,
+                    AllowExtraAddons = false,
+                    SortOrder = 2,
+                    IsActive = true,
+                },
+                new ServiceItem
+                {
+                    BusinessId = business.Id,
+                    Name = "Corte Premium",
+                    BadgeText = "03 · COMPLETO",
+                    Description = "Nuestra experiencia integral: corte con estilo y degradado a medida más diseño completo de barba.",
+                    FeaturesJson = JsonSerializer.Serialize(new[]
+                    {
+                        "Corte con estilo y degradado de precisión",
+                        "Arreglo, rebaje y delineado de barba",
+                        "Perfilado de cejas incluido",
+                    }),
+                    Price = 1000,
+                    DurationMinutes = 60,
+                    IsFeatured = false,
+                    IsExtra = false,
+                    AllowExtraAddons = false,
+                    SortOrder = 3,
+                    IsActive = true,
+                },
+                new ServiceItem
+                {
+                    BusinessId = business.Id,
+                    Name = "Barba y Cejas",
+                    BadgeText = "SERVICIO EXTRA",
+                    Description = "Perfilado de barba con líneas limpias y arreglo de cejas. Ideal como mantenimiento rápido entre cortes o complemento.",
+                    FeaturesJson = JsonSerializer.Serialize(new[]
+                    {
+                        "Delineado y rebaje de barba",
+                        "Perfilado limpio de cejas",
+                    }),
+                    Price = 500,
+                    DurationMinutes = 25,
+                    IsFeatured = false,
+                    IsExtra = true,
+                    AllowExtraAddons = false,
+                    SortOrder = 4,
+                    IsActive = true,
+                }
+            );
+
+            // Campañas iniciales de ejemplo para 3N1K Barber (editables o eliminables en admin.html)
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(-5));
+            db.Campaigns.AddRange(
+                new Campaign
+                {
+                    BusinessId = business.Id,
+                    Title = "Top 3 Clientes del Mes",
+                    Description = "Los 3 clientes con más citas completadas este mes ganan recompensas exclusivas en el estudio.",
+                    Mode = CampaignModes.Ranking,
+                    MetricType = CampaignMetrics.Visits,
+                    TopCount = 3,
+                    RewardTitle = "Corte Premium Gratis",
+                    RewardDetails = "1º Corte Premium · 2º Corte de Estilo · 3º Barba y Cejas",
+                    StartDate = today,
+                    EndDate = today.AddDays(30),
+                    AutoEnroll = true,
+                    IsActive = true,
+                },
+                new Campaign
+                {
+                    BusinessId = business.Id,
+                    Title = "Reto Trae un Acompañante",
+                    Description = "Comparte tu código o ven con un amigo. Al completar su cita, desbloqueas tu recompensa.",
+                    Mode = CampaignModes.Mission,
+                    MetricType = CampaignMetrics.Referrals,
+                    TargetValue = 1,
+                    TopCount = 3,
+                    RewardTitle = "Barba y Cejas Gratis",
+                    RewardDetails = "Válido en tu próxima visita al estudio",
+                    StartDate = today,
+                    EndDate = today.AddDays(45),
+                    AutoEnroll = false,
+                    IsActive = true,
+                }
+            );
+        }
+
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Actualización segura de esquema para bases SQLite locales creadas antes de agregar
+    /// cuentas de clientes y campañas, preservando datos existentes.
+    /// </summary>
+    private static async Task EnsureSqliteCampaignSchemaAsync(AppDbContext db)
+    {
+        if (!db.Database.IsSqlite()) return;
+
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync();
+
+        // 1. Tablas nuevas (idempotentes)
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "CustomerAccounts" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_CustomerAccounts" PRIMARY KEY,
+                "BusinessId" TEXT NOT NULL,
+                "FullName" TEXT NOT NULL,
+                "Email" TEXT NOT NULL,
+                "Phone" TEXT NOT NULL,
+                "PasswordHash" TEXT NOT NULL,
+                "ReferralCode" TEXT NOT NULL,
+                "IsActive" INTEGER NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                CONSTRAINT "FK_CustomerAccounts_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerAccounts_BusinessId_Email" ON "CustomerAccounts" ("BusinessId", "Email");
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerAccounts_BusinessId_ReferralCode" ON "CustomerAccounts" ("BusinessId", "ReferralCode");
+
+            CREATE TABLE IF NOT EXISTS "Campaigns" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_Campaigns" PRIMARY KEY,
+                "BusinessId" TEXT NOT NULL,
+                "Title" TEXT NOT NULL,
+                "Description" TEXT NOT NULL,
+                "Mode" TEXT NOT NULL,
+                "MetricType" TEXT NOT NULL,
+                "TargetValue" TEXT NULL,
+                "TopCount" INTEGER NOT NULL,
+                "RewardTitle" TEXT NOT NULL,
+                "RewardDetails" TEXT NOT NULL,
+                "StartDate" TEXT NOT NULL,
+                "EndDate" TEXT NOT NULL,
+                "AutoEnroll" INTEGER NOT NULL,
+                "IsActive" INTEGER NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                CONSTRAINT "FK_Campaigns_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_Campaigns_BusinessId_StartDate_EndDate" ON "Campaigns" ("BusinessId", "StartDate", "EndDate");
+
+            CREATE TABLE IF NOT EXISTS "CampaignEnrollments" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_CampaignEnrollments" PRIMARY KEY,
+                "BusinessId" TEXT NOT NULL,
+                "CampaignId" TEXT NOT NULL,
+                "CustomerAccountId" TEXT NOT NULL,
+                "EnrolledAtUtc" TEXT NOT NULL,
+                "RewardClaimed" INTEGER NOT NULL,
+                "RewardClaimedAtUtc" TEXT NULL,
+                CONSTRAINT "FK_CampaignEnrollments_Campaigns_CampaignId" FOREIGN KEY ("CampaignId") REFERENCES "Campaigns" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_CampaignEnrollments_CustomerAccounts_CustomerAccountId" FOREIGN KEY ("CustomerAccountId") REFERENCES "CustomerAccounts" ("Id") ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_CampaignEnrollments_CampaignId_CustomerAccountId" ON "CampaignEnrollments" ("CampaignId", "CustomerAccountId");
+
+            CREATE TABLE IF NOT EXISTS "CampaignBonusEvents" (
+                "Id" TEXT NOT NULL CONSTRAINT "PK_CampaignBonusEvents" PRIMARY KEY,
+                "BusinessId" TEXT NOT NULL,
+                "CampaignId" TEXT NULL,
+                "CustomerAccountId" TEXT NOT NULL,
+                "MetricType" TEXT NOT NULL,
+                "Amount" TEXT NOT NULL,
+                "Note" TEXT NOT NULL,
+                "CreatedAtUtc" TEXT NOT NULL,
+                CONSTRAINT "FK_CampaignBonusEvents_Campaigns_CampaignId" FOREIGN KEY ("CampaignId") REFERENCES "Campaigns" ("Id") ON DELETE CASCADE,
+                CONSTRAINT "FK_CampaignBonusEvents_CustomerAccounts_CustomerAccountId" FOREIGN KEY ("CustomerAccountId") REFERENCES "CustomerAccounts" ("Id") ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS "IX_CampaignBonusEvents_BusinessId_CampaignId" ON "CampaignBonusEvents" ("BusinessId", "CampaignId");
+        """);
+
+        // 2. Columnas nuevas en Bookings si la tabla provenía de una versión anterior
+        var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.CommandText = "PRAGMA table_info(\"Bookings\");";
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                existingCols.Add(reader.GetString(1));
+            }
+        }
+
+        if (!existingCols.Contains("CustomerAccountId"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Bookings\" ADD COLUMN \"CustomerAccountId\" TEXT NULL;");
+            await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_Bookings_CustomerAccountId\" ON \"Bookings\" (\"CustomerAccountId\");");
+        }
+        if (!existingCols.Contains("ReferredByCustomerId"))
+        {
+            await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Bookings\" ADD COLUMN \"ReferredByCustomerId\" TEXT NULL;");
+            await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_Bookings_ReferredByCustomerId\" ON \"Bookings\" (\"ReferredByCustomerId\");");
+        }
+    }
+}

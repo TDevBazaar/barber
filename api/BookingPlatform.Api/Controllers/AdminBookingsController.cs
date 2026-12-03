@@ -1,0 +1,120 @@
+using BookingPlatform.Api.Data;
+using BookingPlatform.Api.DTOs;
+using BookingPlatform.Api.Entities;
+using BookingPlatform.Api.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace BookingPlatform.Api.Controllers;
+
+[ApiController]
+[Route("api/admin/bookings")]
+[Authorize(Roles = $"{Roles.Owner},{Roles.SuperAdmin}")]
+public class AdminBookingsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly BookingService _bookingService;
+
+    public AdminBookingsController(AppDbContext db, BookingService bookingService)
+    {
+        _db = db;
+        _bookingService = bookingService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<BookingDto>>> List(
+        [FromQuery] string? from,
+        [FromQuery] string? to,
+        [FromQuery] string? status,
+        [FromQuery] Guid? staffId)
+    {
+        var businessId = this.GetBusinessId();
+        if (!businessId.HasValue) return BadRequest(new { error = "No se especificó el negocio activo." });
+
+        var query = _db.Bookings
+            .AsNoTracking()
+            .Where(b => b.BusinessId == businessId.Value);
+
+        if (DateOnly.TryParse(from, out var fromDate))
+            query = query.Where(b => b.Date >= fromDate);
+
+        if (DateOnly.TryParse(to, out var toDate))
+            query = query.Where(b => b.Date <= toDate);
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(b => b.Status == status.Trim().ToLowerInvariant());
+
+        if (staffId.HasValue)
+            query = query.Where(b => b.StaffMemberId == staffId.Value);
+
+        var list = await query
+            .OrderBy(b => b.Date)
+            .ThenBy(b => b.StartTime)
+            .ToListAsync();
+
+        return Ok(list.Select(ScheduleHelpers.ToBookingDto).ToList());
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> CreateManual([FromBody] CreateManualBookingRequest req)
+    {
+        var businessId = this.GetBusinessId();
+        if (!businessId.HasValue) return BadRequest(new { error = "No se especificó el negocio activo." });
+
+        var business = await _db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId.Value);
+        if (business is null) return NotFound(new { error = "Negocio no encontrado." });
+
+        var result = await _bookingService.CreateAsync(
+            business,
+            req.ServiceId,
+            req.ExtraServiceIds,
+            req.StaffMemberId,
+            req.Date,
+            req.StartTime,
+            req.ClientName,
+            req.ClientPhone,
+            req.Notes,
+            isAdmin: true,
+            initialStatus: req.Status
+        );
+
+        if (!result.Ok)
+            return StatusCode(result.StatusCode, new { code = result.Code, error = result.Error });
+
+        return StatusCode(201, result.Booking);
+    }
+
+    [HttpPatch("{id:guid}/status")]
+    public async Task<ActionResult<BookingDto>> UpdateStatus(Guid id, [FromBody] UpdateBookingStatusRequest req)
+    {
+        var businessId = this.GetBusinessId();
+        if (!businessId.HasValue) return BadRequest(new { error = "No se especificó el negocio activo." });
+
+        var nextStatus = (req.Status ?? string.Empty).Trim().ToLowerInvariant();
+        if (!BookingStatuses.All.Contains(nextStatus))
+            return BadRequest(new { error = "Estado no válido." });
+
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id && b.BusinessId == businessId.Value);
+        if (booking is null) return NotFound(new { error = "Cita no encontrada." });
+
+        booking.Status = nextStatus;
+        await _db.SaveChangesAsync();
+
+        return Ok(ScheduleHelpers.ToBookingDto(booking));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var businessId = this.GetBusinessId();
+        if (!businessId.HasValue) return BadRequest(new { error = "No se especificó el negocio activo." });
+
+        var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id && b.BusinessId == businessId.Value);
+        if (booking is null) return NotFound(new { error = "Cita no encontrada." });
+
+        _db.Bookings.Remove(booking);
+        await _db.SaveChangesAsync();
+        return Ok(new { deleted = true, id });
+    }
+}

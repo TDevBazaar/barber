@@ -1,0 +1,14 @@
+# Secretos y credenciales de producción (NUNCA subir a Git)
+api/BookingPlatform.Api/appsettings.Production.json
+
+# Bases de datos locales SQLite
+*.db
+*.db-shm
+*.db-wal
+
+# Carpetas de compilación y publicación
+api/**/bin/
+api/**/obj/
+api/publish/
+deploy/
+.vs/

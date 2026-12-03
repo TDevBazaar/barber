@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description"
+    content="3N1K Barber — Estudio de barbería moderna y estilo minimalista. Reserva tu cita eligiendo día y hora. Rodríguez #73, Apto. 5, entre Rabí y San Indalecio." />
+  <meta name="theme-color" content="#F6F4F0" />
+  <title>3N1K Barber — Precisión &amp; Estilo Minimalista</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans + Instrument Serif + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap"
+    rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body>
+  <!-- =========================================================
+       HEADER / NAVEGACIÓN MINIMALISTA
+  ========================================================== -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-inner">
+      <a href="#inicio" class="brand" aria-label="3N1K Barber Inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1" y="1" width="26" height="26" rx="5" stroke="currentColor" stroke-width="1.5" />
+            <path d="M8 9.5H20M14 9.5V19.5M9.5 19.5H18.5" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="square" />
+            <circle cx="20" cy="19.5" r="1.5" fill="#B68F59" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">3N1K</span>
+          <span class="brand-sub">BARBER</span>
+        </span>
+      </a>
+
+      <nav class="nav-desktop" aria-label="Navegación principal">
+        <a href="#servicios" class="nav-link">Servicios</a>
+        <a href="#campanas" class="nav-link" id="navCampaignsLink" hidden>Campañas</a>
+        <a href="#reservar" class="nav-link">Reservar</a>
+        <a href="#estudio" class="nav-link">Estudio</a>
+        <a href="#ubicacion" class="nav-link">Ubicación</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="https://wa.me/5358883314" target="_blank" rel="noopener noreferrer" class="header-phone" aria-label="Escribir por WhatsApp a 3N1K Barber">
+          <span class="mono">+53 58883314</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm customer-nav-btn" id="customerAccountBtn">
+          <span class="account-dot" id="customerAccountDot" hidden aria-hidden="true"></span>
+          <span id="customerAccountLabel">Mi cuenta</span>
+        </button>
+        <a href="#reservar" class="btn btn-primary btn-sm">
+          <span>Pedir cita</span>
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+        <button type="button" class="menu-toggle" id="menuToggle" aria-label="Abrir menú" aria-expanded="false"
+          aria-controls="mobileDrawer">
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Menú móvil -->
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <nav class="mobile-nav" aria-label="Navegación móvil">
+      <a href="#servicios" class="mobile-nav-link"><span>01</span> Servicios</a>
+      <a href="#campanas" class="mobile-nav-link" id="mobileCampaignsLink" hidden><span>★</span> Campañas</a>
+      <a href="#reservar" class="mobile-nav-link"><span>02</span> Reservar cita</a>
+      <a href="#estudio" class="mobile-nav-link"><span>03</span> El estudio</a>
+      <a href="#ubicacion" class="mobile-nav-link"><span>04</span> Ubicación</a>
+      <button type="button" class="mobile-nav-link mobile-account-btn" id="mobileCustomerBtn"><span>●</span> <span id="mobileCustomerLabel">Mi cuenta / Participar</span></button>
+    </nav>
+    <div class="mobile-drawer-footer">
+      <p class="eyebrow">Dirección</p>
+      <p>Rodríguez #73, Apto. 5, entre Rabí y San Indalecio</p>
+      <a href="tel:+5358883314" class="mono mobile-phone">+53 58883314</a>
+    </div>
+  </div>
+
+  <main>
+    <!-- =========================================================
+         HERO EDITORIAL ASIMÉTRICO
+    ========================================================== -->
+    <section class="hero" id="inicio">
+      <div class="container hero-grid">
+        <div class="hero-content reveal">
+          <div class="eyebrow-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>ESTUDIO DE BARBERÍA · CITA PREVIA</span>
+          </div>
+
+          <h1 class="hero-title">
+            Precisión en cada trazo,<br />
+            <span class="serif-italic">estilo sin exceso.</span>
+          </h1>
+
+          <p class="hero-lead">
+            En <strong>3N1K Barber</strong> combinamos técnica limpia, estética contemporánea y atención puntual. Elige
+            tu servicio, selecciona el día y la hora, y llega sin esperas.
+          </p>
+
+          <div class="hero-cta-group">
+            <a href="#reservar" class="btn btn-primary btn-lg">
+              <span>Reservar mi cita</span>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <a href="#servicios" class="btn btn-ghost btn-lg">
+              <span>Explorar tarifas</span>
+            </a>
+          </div>
+
+          <div class="hero-meta">
+            <div class="hero-meta-item">
+              <span class="meta-label">Tarifas desde</span>
+              <span class="meta-value mono">600 CUP</span>
+            </div>
+            <div class="hero-meta-divider" aria-hidden="true"></div>
+            <div class="hero-meta-item">
+              <span class="meta-label">Ubicación</span>
+              <span class="meta-value">Rodríguez #73, Apto. 5, Santo Suarez, 10 de Octubre</span>
+            </div>
+            <div class="hero-meta-divider" aria-hidden="true"></div>
+            <div class="hero-meta-item">
+              <span class="meta-label">Contacto directo</span>
+              <a href="tel:+5358883314" class="meta-value mono link-subtle">+53 58883314</a>
+            </div>
+          </div>
+        </div>
+
+
+      </div>
+    </section>
+
+
+
+    <!-- =========================================================
+         SERVICIOS Y TARIFAS
+    ========================================================== -->
+    <section class="section services-section" id="servicios">
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <p class="section-index mono">01 / SERVICIOS &amp; TARIFAS</p>
+            <h2 class="section-title">
+              Menú,<br />
+              <span class="serif-italic">tarifas transparentes.</span>
+            </h2>
+          </div>
+          <p class="section-desc">
+            Cada servicio está pensado para ofrecer resultados consistentes sin complicaciones. Selecciona cualquiera
+            para iniciar tu reserva.
+          </p>
+        </div>
+
+        <!-- Servicios principales (hidratados dinámicamente desde la API .NET) -->
+        <div class="services-grid" id="servicesGrid">
+          <!-- Servicio 1: Corte Tradicional -->
+          <article class="service-card reveal" data-service-id="tradicional">
+            <div class="service-card-top">
+              <span class="service-badge mono">01 · CLÁSICO</span>
+              <span class="service-price mono">600 <small>CUP</small></span>
+            </div>
+            <h3 class="service-name">Corte Tradicional</h3>
+            <p class="service-desc">
+              Corte simple sin degradados. Limpio, equilibrado y atemporal, ideal para un acabado sobrio y prolijo.
+            </p>
+            <ul class="service-features">
+              <li>Corte clásico a tijera y/o máquina</li>
+              <li>Sin degradados (fade)</li>
+              <li>Limpieza de contornos y cuello</li>
+            </ul>
+            <div class="service-card-footer">
+              <span class="service-duration mono">~30 min</span>
+              <button type="button" class="service-select-btn" data-select-service="tradicional">
+                <span>Seleccionar</span>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </article>
+
+          <!-- Servicio 2: Corte de Estilo (Destacado) -->
+          <article class="service-card service-card-featured reveal reveal-delay-1" data-service-id="estilo">
+            <div class="service-card-top">
+              <span class="service-badge service-badge-accent mono">02 · POPULAR</span>
+              <span class="service-price mono">800 <small>CUP</small></span>
+            </div>
+            <h3 class="service-name">Corte de Estilo</h3>
+            <p class="service-desc">
+              Cortes populares con degradados precisos y modernos. Incluye perfilado limpio de cejas.
+            </p>
+            <ul class="service-features">
+              <li>Degradados modernos (fade, taper, crop)</li>
+              <li>Incluye diseño y perfilado de cejas</li>
+              <li>Acabado nítido y definido</li>
+            </ul>
+            <div class="service-card-footer">
+              <span class="service-duration mono">~45 min</span>
+              <button type="button" class="service-select-btn" data-select-service="estilo">
+                <span>Seleccionar</span>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </article>
+
+          <!-- Servicio 3: Corte Premium -->
+          <article class="service-card reveal reveal-delay-2" data-service-id="premium">
+            <div class="service-card-top">
+              <span class="service-badge mono">03 · COMPLETO</span>
+              <span class="service-price mono">1000 <small>CUP</small></span>
+            </div>
+            <h3 class="service-name">Corte Premium</h3>
+            <p class="service-desc">
+              Nuestra experiencia integral: corte con estilo y degradado a medida más diseño completo de barba.
+            </p>
+            <ul class="service-features">
+              <li>Corte con estilo y degradado de precisión</li>
+              <li>Arreglo, rebaje y delineado de barba</li>
+              <li>Perfilado de cejas incluido</li>
+            </ul>
+            <div class="service-card-footer">
+              <span class="service-duration mono">~60 min</span>
+              <button type="button" class="service-select-btn" data-select-service="premium">
+                <span>Seleccionar</span>
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <!-- Servicios Extra (hidratados dinámicamente desde la API .NET) -->
+        <div id="extraServicesContainer">
+        <article class="extra-service-banner reveal" data-service-id="barba-cejas">
+          <div class="extra-service-left">
+            <span class="service-badge service-badge-accent mono">SERVICIO EXTRA</span>
+            <div class="extra-service-info">
+              <h3 class="service-name">Barba y Cejas</h3>
+              <p class="service-desc">
+                Perfilado de barba con líneas limpias y arreglo de cejas. Ideal como mantenimiento rápido entre cortes o
+                complemento.
+              </p>
+            </div>
+          </div>
+          <div class="extra-service-right">
+            <div class="extra-price-block">
+              <span class="service-price mono">500 <small>CUP</small></span>
+              <span class="service-duration mono">~25 min</span>
+            </div>
+            <button type="button" class="btn btn-outline" data-select-service="barba-cejas">
+              <span>Reservar extra</span>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         CAMPAÑAS, MISIONES Y RANKINGS TOP 3
+    ========================================================== -->
+    <section class="section campaigns-section" id="campanas" hidden>
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <p class="section-index mono">RECOMPENSAS &amp; RETOS</p>
+            <h2 class="section-title">
+              Campañas activas,<br />
+              <span class="serif-italic">participa y gana.</span>
+            </h2>
+          </div>
+          <div class="campaigns-header-right">
+            <p class="section-desc">
+              Puedes sacar cita sin cuenta, pero al crear tu cuenta gratis participas en rankings Top 3, misiones y recompensas exclusivas.
+            </p>
+            <button type="button" class="btn btn-outline btn-sm" id="campaignsAuthCta">
+              <span>Crear cuenta / Entrar</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="campaigns-grid" id="campaignsGrid">
+          <!-- Renderizado dinámicamente desde la API .NET -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         ESTUDIO DE RESERVA (DÍA Y HORA)
+    ========================================================== -->
+    <section class="section booking-section" id="reservar">
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <p class="section-index mono">02 / AGENDA TU CITA</p>
+            <h2 class="section-title">
+              Reserva tu espacio,<br />
+              <span class="serif-italic">día y hora a tu ritmo.</span>
+            </h2>
+          </div>
+          <p class="section-desc">
+            Selecciona el servicio, elige el día en el calendario y escoge tu horario disponible.
+          </p>
+        </div>
+
+        <div class="booking-layout">
+          <!-- Columna izquierda: Pasos interactivos -->
+          <form class="booking-steps" id="bookingForm" novalidate>
+            <!-- PASO 01: SERVICIO -->
+            <fieldset class="booking-block reveal">
+              <legend class="step-heading">
+                <span class="step-num mono">01</span>
+                <span>Elige tu servicio</span>
+              </legend>
+
+              <div class="booking-service-grid" id="bookingServiceGrid" role="radiogroup"
+                aria-label="Seleccionar servicio">
+                <!-- Generado / sincronizado por app.js -->
+              </div>
+
+              <!-- Extras dinámicos si el servicio permite complementos -->
+              <div id="addonExtrasList" class="addon-extras-list" hidden></div>
+            </fieldset>
+
+            <!-- PASO OPCIONAL: PROFESIONAL (Solo visible cuando el negocio tiene 2+ profesionales activos) -->
+            <fieldset class="booking-block reveal" id="staffBookingBlock" hidden>
+              <legend class="step-heading">
+                <span class="step-num mono" id="stepNumStaff">02</span>
+                <span id="staffStepTitle">Elige tu barbero</span>
+              </legend>
+              <div class="booking-staff-grid" id="bookingStaffGrid" role="radiogroup" aria-label="Seleccionar profesional">
+                <!-- Renderizado dinámicamente desde la API -->
+              </div>
+            </fieldset>
+
+            <!-- PASO DÍA -->
+            <fieldset class="booking-block reveal">
+              <legend class="step-heading">
+                <span class="step-num mono" id="stepNumDate">02</span>
+                <span>Selecciona el día</span>
+              </legend>
+
+              <div class="quick-dates" id="quickDates" aria-label="Accesos rápidos de fecha">
+                <!-- Hoy, Mañana, Pasado -->
+              </div>
+
+              <div class="calendar-card">
+                <div class="calendar-header">
+                  <button type="button" class="cal-nav-btn" id="calPrevBtn" aria-label="Mes anterior">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                    </svg>
+                  </button>
+                  <div class="calendar-month-label" id="calMonthLabel">Noviembre 2026</div>
+                  <button type="button" class="cal-nav-btn" id="calNextBtn" aria-label="Mes siguiente">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="calendar-weekdays" aria-hidden="true">
+                  <span>Lu</span>
+                  <span>Ma</span>
+                  <span>Mi</span>
+                  <span>Ju</span>
+                  <span>Vi</span>
+                  <span>Sá</span>
+                  <span>Do</span>
+                </div>
+
+                <div class="calendar-days" id="calendarDays" role="grid" aria-label="Calendario de citas">
+                  <!-- Renderizado dinámicamente -->
+                </div>
+              </div>
+            </fieldset>
+
+            <!-- PASO HORA -->
+            <fieldset class="booking-block reveal">
+              <div class="step-heading-row">
+                <legend class="step-heading">
+                  <span class="step-num mono" id="stepNumTime">03</span>
+                  <span>Elige la hora</span>
+                </legend>
+                <div class="slot-legend" aria-label="Leyenda de horarios">
+                  <span><i class="legend-dot available"></i> Disponible</span>
+                  <span><i class="legend-dot selected"></i> Elegida</span>
+                  <span><i class="legend-dot busy"></i> Ocupada</span>
+                </div>
+              </div>
+
+              <div class="time-groups" id="timeSlotsContainer">
+                <!-- Mañana y Tarde renderizados dinámicamente -->
+              </div>
+            </fieldset>
+
+            <!-- PASO TUS DATOS -->
+            <fieldset class="booking-block reveal">
+              <legend class="step-heading">
+                <span class="step-num mono" id="stepNumClient">04</span>
+                <span>Tus datos</span>
+              </legend>
+
+              <div class="booking-account-bar" id="bookingAccountBar">
+                <div class="booking-account-copy" id="bookingAccountCopy">
+                  Puedes reservar sin cuenta. Si inicias sesión, autocompletamos tus datos y sumas progreso en campañas.
+                </div>
+                <button type="button" class="booking-account-action" id="bookingAccountActionBtn">
+                  Iniciar sesión →
+                </button>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="clientName" class="field-label">Nombre completo</label>
+                  <input type="text" id="clientName" name="clientName" class="field-input"
+                    placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
+                  <span class="field-error" id="clientNameError" aria-live="polite"></span>
+                </div>
+
+                <div class="field">
+                  <label for="clientPhone" class="field-label">Teléfono / WhatsApp</label>
+                  <input type="tel" id="clientPhone" name="clientPhone" class="field-input mono"
+                    placeholder="+53 5XXX XXXX" autocomplete="tel" required />
+                  <span class="field-error" id="clientPhoneError" aria-live="polite"></span>
+                </div>
+
+                <div class="field field-full">
+                  <label for="clientReferralCode" class="field-label">
+                    Código de acompañante / referido <span class="optional-tag">(opcional)</span>
+                  </label>
+                  <input type="text" id="clientReferralCode" name="clientReferralCode" class="field-input mono"
+                    placeholder="Ej. 3N1K-A7K2 (si vienes invitado por un amigo)" maxlength="24" />
+                </div>
+
+                <div class="field field-full">
+                  <label for="clientNotes" class="field-label">
+                    Notas del corte <span class="optional-tag">(opcional)</span>
+                  </label>
+                  <textarea id="clientNotes" name="clientNotes" class="field-input field-textarea" rows="2"
+                    placeholder="Ej. Degradado medio, dejar un poco de volumen arriba..."></textarea>
+                </div>
+              </div>
+            </fieldset>
+          </form>
+
+          <!-- Columna derecha: Ticket Resumen Sticky (Obsidiana) -->
+          <aside class="summary-column reveal reveal-delay-1" aria-label="Resumen de tu cita">
+            <div class="summary-ticket">
+              <div class="ticket-header">
+                <div>
+                  <span class="ticket-eyebrow mono">3N1K BARBER · CITA</span>
+                  <h3 class="ticket-title">Resumen de reserva</h3>
+                </div>
+                <span class="ticket-badge mono">CITA PREVIA</span>
+              </div>
+
+              <div class="ticket-divider" aria-hidden="true"></div>
+
+              <dl class="ticket-details">
+                <div class="ticket-row">
+                  <dt>Servicio</dt>
+                  <dd id="summaryService">Corte de Estilo</dd>
+                </div>
+                <div class="ticket-row ticket-row-sub" id="summaryServiceNoteRow">
+                  <dt>Incluye</dt>
+                  <dd id="summaryServiceNote">Degradado moderno + perfilado de cejas</dd>
+                </div>
+                <div class="ticket-row" id="summaryStaffRow" hidden>
+                  <dt id="summaryStaffLabel">Barbero</dt>
+                  <dd id="summaryStaff">Cualquier disponible</dd>
+                </div>
+                <div class="ticket-row">
+                  <dt>Día</dt>
+                  <dd id="summaryDate" class="mono">—</dd>
+                </div>
+                <div class="ticket-row">
+                  <dt>Hora</dt>
+                  <dd id="summaryTime" class="mono">—</dd>
+                </div>
+                <div class="ticket-row">
+                  <dt>Duración est.</dt>
+                  <dd id="summaryDuration" class="mono">~45 min</dd>
+                </div>
+                <div class="ticket-row">
+                  <dt>Cliente</dt>
+                  <dd id="summaryClient" class="muted">Sin especificar</dd>
+                </div>
+              </dl>
+
+              <div class="ticket-divider" aria-hidden="true"></div>
+
+              <div class="ticket-total">
+                <div>
+                  <span class="total-label">Total estimado</span>
+                  <span class="total-sub">Pago en el estudio</span>
+                </div>
+                <div class="total-price mono" id="summaryTotal">800 CUP</div>
+              </div>
+
+              <div class="booking-alert" id="bookingAlert" role="alert" hidden></div>
+
+              <button type="submit" form="bookingForm" class="btn btn-light btn-block btn-lg" id="confirmBookingBtn">
+                <span class="btn-label">Confirmar cita</span>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+
+              <div class="ticket-footer-info">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 14.5C8 14.5 13 10.2 13 6.2C13 3.4 10.76 1.2 8 1.2C5.24 1.2 3 3.4 3 6.2C3 10.2 8 14.5 8 14.5Z"
+                    stroke="currentColor" stroke-width="1.3" />
+                  <circle cx="8" cy="6.2" r="1.7" stroke="currentColor" stroke-width="1.3" />
+                </svg>
+                <span>Rodríguez #73, Apto. 5, e/ Rabí y San Indalecio</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         ESTUDIO / ATMÓSFERA EDITORIAL
+    ========================================================== -->
+    <section class="section studio-section" id="estudio">
+      <div class="container">
+        <div class="section-header reveal">
+          <div>
+            <p class="section-index mono">03 / EL ESTUDIO</p>
+            <h2 class="section-title">
+              Minimalismo pensado<br />
+              <span class="serif-italic">para desconectar.</span>
+            </h2>
+          </div>
+          <p class="section-desc">
+            Un espacio sobrio, limpio y ordenado. Herramientas calibradas, luz natural y foco absoluto en tu imagen.
+          </p>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="gallery-card gallery-card-wide reveal">
+            <div class="gallery-image-wrap">
+              <img src="assets/images/studio-interior.jpg"
+                alt="Interior minimalista de 3N1K Barber con sillón negro mate y espejo arquitectónico"
+                loading="lazy" />
+            </div>
+            <figcaption class="gallery-caption">
+              <span class="mono">01 · ESPACIO</span>
+              <span>Ambiente privado y sereno en Rodríguez #73</span>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-card reveal reveal-delay-1">
+            <div class="gallery-image-wrap">
+              <img src="assets/images/tools-minimal.jpg"
+                alt="Herramientas profesionales de barbería en negro mate y acero sobre piedra travertino"
+                loading="lazy" />
+            </div>
+            <figcaption class="gallery-caption">
+              <span class="mono">02 · PRECISIÓN</span>
+              <span>Instrumental higienizado y calibrado antes de cada cita</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         UBICACIÓN & CONTACTO
+    ========================================================== -->
+    <section class="section location-section" id="ubicacion">
+      <div class="container">
+        <div class="location-grid">
+          <div class="location-info reveal">
+            <p class="section-index mono">04 / UBICACIÓN &amp; CONTACTO</p>
+            <h2 class="section-title">
+              Encuéntranos<br />
+              <span class="serif-italic">fácilmente.</span>
+            </h2>
+
+            <div class="contact-list">
+              <div class="contact-item">
+                <span class="contact-label mono">DIRECCIÓN</span>
+                <p class="contact-value">
+                  Rodríguez #73, Apartamento 5<br />
+                  <span class="contact-sub">Entre Rabí y San Indalecio</span>
+                </p>
+                <button type="button" class="btn-inline" id="copyAddressBtn">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.3" />
+                    <path d="M10.5 5.5V3.5C10.5 2.67 9.83 2 9 2H3.5C2.67 2 2 2.67 2 3.5V9C2 9.83 2.67 10.5 3.5 10.5H5.5"
+                      stroke="currentColor" stroke-width="1.3" />
+                  </svg>
+                  <span id="copyAddressLabel">Copiar dirección</span>
+                </button>
+              </div>
+
+              <div class="contact-item">
+                <span class="contact-label mono">TELÉFONO</span>
+                <p class="contact-value mono">
+                  <a href="tel:+5358883314" class="link-subtle">+53 58883314</a>
+                </p>
+                <a href="tel:+5358883314" class="btn-inline">
+                  <span>Llamar ahora</span>
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </a>
+              </div>
+
+              <div class="contact-item">
+                <span class="contact-label mono">ATENCIÓN</span>
+                <p class="contact-value">Con cita previa</p>
+                <span class="contact-sub">Elige tu horario directamente en la agenda arriba</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Plano arquitectónico minimalista de las calles -->
+          <div class="location-map-card reveal reveal-delay-1"
+            aria-label="Esquema de ubicación de 3N1K Barber en Rodríguez #73 entre Rabí y San Indalecio">
+            <div class="map-top-bar">
+              <span class="mono">PLANO DE REFERENCIA</span>
+              <span class="mono map-tag">APTO. 5</span>
+            </div>
+
+            <div class="schematic-map">
+              <svg viewBox="0 0 520 360" fill="none" xmlns="http://www.w3.org/2000/svg" role="img"
+                aria-label="Mapa esquemático: Calle Rodríguez entre Rabí y San Indalecio, número 73 apartamento 5">
+                <!-- Cuadrícula sutil de fondo -->
+                <g stroke="rgba(17,17,17,0.05)" stroke-width="1">
+                  <line x1="0" y1="60" x2="520" y2="60" />
+                  <line x1="0" y1="120" x2="520" y2="120" />
+                  <line x1="0" y1="180" x2="520" y2="180" />
+                  <line x1="0" y1="240" x2="520" y2="240" />
+                  <line x1="0" y1="300" x2="520" y2="300" />
+                  <line x1="65" y1="0" x2="65" y2="360" />
+                  <line x1="130" y1="0" x2="130" y2="360" />
+                  <line x1="195" y1="0" x2="195" y2="360" />
+                  <line x1="260" y1="0" x2="260" y2="360" />
+                  <line x1="325" y1="0" x2="325" y2="360" />
+                  <line x1="390" y1="0" x2="390" y2="360" />
+                  <line x1="455" y1="0" x2="455" y2="360" />
+                </g>
+
+                <!-- Manzanas arquitectónicas -->
+                <rect x="24" y="24" width="102" height="122" rx="8" fill="#EAE6DE" />
+                <rect x="164" y="24" width="192" height="122" rx="8" fill="#EAE6DE" />
+                <rect x="394" y="24" width="102" height="122" rx="8" fill="#EAE6DE" />
+
+                <rect x="24" y="204" width="102" height="132" rx="8" fill="#EAE6DE" />
+                <rect x="164" y="204" width="192" height="132" rx="8" fill="#E3DDD2" stroke="rgba(17,17,17,0.12)" />
+                <rect x="394" y="204" width="102" height="132" rx="8" fill="#EAE6DE" />
+
+                <!-- Calles principales (espacios limpios) -->
+                <!-- Línea guía central de Rodríguez -->
+                <line x1="10" y1="175" x2="510" y2="175" stroke="rgba(17,17,17,0.22)" stroke-width="1.2"
+                  stroke-dasharray="5 5" />
+                <!-- Calles transversales Rabí y San Indalecio -->
+                <line x1="145" y1="10" x2="145" y2="350" stroke="rgba(17,17,17,0.16)" stroke-width="1.2"
+                  stroke-dasharray="4 6" />
+                <line x1="375" y1="10" x2="375" y2="350" stroke="rgba(17,17,17,0.16)" stroke-width="1.2"
+                  stroke-dasharray="4 6" />
+
+                <!-- Etiquetas de calles con fondo limpio para máxima legibilidad -->
+                <g>
+                  <rect x="34" y="164" width="84" height="22" rx="6" fill="#F4F1EA" />
+                  <text x="76" y="179" text-anchor="middle" fill="#4E4B46" font-family="JetBrains Mono, monospace"
+                    font-size="10.5" font-weight="500" letter-spacing="1.8">RODRÍGUEZ</text>
+
+                  <rect x="404" y="164" width="84" height="22" rx="6" fill="#F4F1EA" />
+                  <text x="446" y="179" text-anchor="middle" fill="#4E4B46" font-family="JetBrains Mono, monospace"
+                    font-size="10.5" font-weight="500" letter-spacing="1.8">RODRÍGUEZ</text>
+
+                  <rect x="134" y="54" width="22" height="62" rx="6" fill="#F4F1EA" />
+                  <text x="149" y="85" text-anchor="middle" fill="#4E4B46" font-family="JetBrains Mono, monospace"
+                    font-size="10.5" font-weight="500" letter-spacing="1.8" transform="rotate(-90 149 85)">RABÍ</text>
+
+                  <rect x="364" y="24" width="22" height="122" rx="6" fill="#F4F1EA" />
+                  <text x="379" y="85" text-anchor="middle" fill="#4E4B46" font-family="JetBrains Mono, monospace"
+                    font-size="10" font-weight="500" letter-spacing="1.6" transform="rotate(-90 379 85)">SAN
+                    INDALECIO</text>
+                </g>
+
+                <!-- Pin de 3N1K Barber en Rodríguez #73 -->
+                <g class="map-pin-group">
+                  <circle cx="260" cy="212" r="28" fill="rgba(182, 143, 89, 0.16)" class="map-pulse" />
+                  <circle cx="260" cy="212" r="14" fill="#111111" />
+                  <circle cx="260" cy="212" r="4.5" fill="#B68F59" />
+                </g>
+
+                <!-- Etiqueta flotante del local -->
+                <g transform="translate(182, 240)">
+                  <rect width="156" height="52" rx="10" fill="#111111" />
+                  <text x="78" y="23" text-anchor="middle" fill="#F6F4F0" font-family="Plus Jakarta Sans, sans-serif"
+                    font-size="12" font-weight="600" letter-spacing="1.2">3N1K BARBER</text>
+                  <text x="78" y="40" text-anchor="middle" fill="#B68F59" font-family="JetBrains Mono, monospace"
+                    font-size="10">RODRÍGUEZ #73 · APTO 5</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="map-bottom-bar">
+              <span>Entre Rabí y San Indalecio</span>
+              <a href="#reservar" class="map-cta">Reservar ahora →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       FOOTER MINIMALISTA OBSIDIANA
+  ========================================================== -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-top">
+        <div class="footer-brand">
+          <a href="#inicio" class="brand brand-inverse">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1" y="1" width="26" height="26" rx="5" stroke="currentColor" stroke-width="1.5" />
+                <path d="M8 9.5H20M14 9.5V19.5M9.5 19.5H18.5" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="square" />
+                <circle cx="20" cy="19.5" r="1.5" fill="#B68F59" />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">3N1K</span>
+              <span class="brand-sub">BARBER</span>
+            </span>
+          </a>
+          <p class="footer-tagline">
+            Barbería contemporánea de estética minimalista. Precisión, calma y estilo en cada cita.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-heading mono">NAVEGACIÓN</h3>
+          <ul class="footer-links">
+            <li><a href="#inicio">Inicio</a></li>
+            <li><a href="#servicios">Servicios y tarifas</a></li>
+            <li><a href="#reservar">Reservar cita</a></li>
+            <li><a href="#ubicacion">Ubicación</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-heading mono">SERVICIOS</h3>
+          <ul class="footer-links">
+            <li><a href="#reservar" data-select-service="tradicional">Corte Tradicional · 600 CUP</a></li>
+            <li><a href="#reservar" data-select-service="estilo">Corte de Estilo · 800 CUP</a></li>
+            <li><a href="#reservar" data-select-service="premium">Corte Premium · 1000 CUP</a></li>
+            <li><a href="#reservar" data-select-service="barba-cejas">Barba y Cejas · 500 CUP</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3 class="footer-heading mono">CONTACTO</h3>
+          <ul class="footer-links footer-contact">
+            <li>Rodríguez #73, Apartamento 5</li>
+            <li>Entre Rabí y San Indalecio</li>
+            <li><a href="tel:+5358883314" class="mono">+53 58883314</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <p>© <span id="footerYear">2026</span> 3N1K Barber. Todos los derechos reservados.</p>
+        <div class="footer-bottom-right">
+          <span class="mono footer-signature">3N1K · MINIMAL GROOMING STUDIO</span>
+          <a href="admin.html" class="footer-admin-link mono">Panel Admin</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       MODAL DE CONFIRMACIÓN DE CITA
+  ========================================================== -->
+  <div class="modal-backdrop" id="bookingModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"
+    aria-hidden="true">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="closeModalBtn" aria-label="Cerrar ventana">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <div class="modal-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" />
+        </svg>
+      </div>
+
+      <span class="modal-eyebrow mono">CITA REGISTRADA · <strong id="modalBookingCode">#3N1K</strong></span>
+      <h3 class="modal-title" id="modalTitle">¡Tu cita quedó agendada!</h3>
+      <p class="modal-desc" id="modalDesc">
+        Tu horario ya quedó reservado en <strong>3N1K Barber</strong>. Si deseas, envíanos el comprobante por WhatsApp para agilizar la confirmación.
+      </p>
+
+      <div class="modal-summary" id="modalSummaryContent">
+        <!-- Poblado dinámicamente -->
+      </div>
+
+      <div class="modal-actions">
+        <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block" id="modalWhatsappBtn">
+          <span>Enviar comprobante por WhatsApp</span>
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+        <button type="button" class="btn btn-ghost btn-block" id="modalOkBtn">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: INICIAR SESIÓN / CREAR CUENTA DE CLIENTE
+  ========================================================== -->
+  <div class="modal-backdrop" id="customerAuthModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle"
+    aria-hidden="true">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="closeAuthModalBtn" aria-label="Cerrar ventana">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <span class="modal-eyebrow mono">CUENTA OPCIONAL · RECOMPENSAS</span>
+      <h3 class="modal-title" id="authModalTitle">Tu cuenta de cliente</h3>
+      <p class="modal-desc">
+        Participa en rankings Top 3 y misiones, guarda tus datos para próximas citas y obtén tu código de acompañante.
+      </p>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab is-active" data-auth-tab="login">Iniciar sesión</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Crear cuenta</button>
+      </div>
+
+      <!-- Formulario Login -->
+      <form id="customerLoginForm" class="auth-form" novalidate>
+        <div class="field">
+          <label for="custLoginEmail" class="field-label">Correo electrónico</label>
+          <input type="email" id="custLoginEmail" class="field-input" placeholder="tucorreo@ejemplo.com" autocomplete="email" required />
+        </div>
+        <div class="field">
+          <label for="custLoginPassword" class="field-label">Contraseña</label>
+          <input type="password" id="custLoginPassword" class="field-input mono" placeholder="••••••••" autocomplete="current-password" required />
+        </div>
+        <span class="field-error" id="custLoginError" aria-live="polite"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="custLoginSubmitBtn">Entrar</button>
+      </form>
+
+      <!-- Formulario Registro -->
+      <form id="customerRegisterForm" class="auth-form" hidden novalidate>
+        <div class="field">
+          <label for="custRegName" class="field-label">Nombre completo</label>
+          <input type="text" id="custRegName" class="field-input" placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
+        </div>
+        <div class="field">
+          <label for="custRegEmail" class="field-label">Correo electrónico</label>
+          <input type="email" id="custRegEmail" class="field-input" placeholder="tucorreo@ejemplo.com" autocomplete="email" required />
+        </div>
+        <div class="field">
+          <label for="custRegPhone" class="field-label">Teléfono / WhatsApp</label>
+          <input type="tel" id="custRegPhone" class="field-input mono" placeholder="+53 5XXX XXXX" autocomplete="tel" required />
+        </div>
+        <div class="field">
+          <label for="custRegPassword" class="field-label">Contraseña <span class="optional-tag">(mín. 6 caracteres)</span></label>
+          <input type="password" id="custRegPassword" class="field-input mono" placeholder="••••••••" autocomplete="new-password" required />
+        </div>
+        <span class="field-error" id="custRegError" aria-live="polite"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="custRegSubmitBtn">Crear cuenta y participar</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: MI CUENTA (PERFIL, CÓDIGO REFERIDO, CAMPAÑAS, CITAS)
+  ========================================================== -->
+  <div class="modal-backdrop" id="customerProfileModal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle"
+    aria-hidden="true">
+    <div class="modal-card modal-card-profile">
+      <button type="button" class="modal-close" id="closeProfileModalBtn" aria-label="Cerrar ventana">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <div class="profile-head">
+        <div>
+          <span class="modal-eyebrow mono">MI CUENTA</span>
+          <h3 class="modal-title" id="profileModalTitle">Cliente</h3>
+          <p class="profile-meta" id="profileContactLine">—</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="customerLogoutBtn">Cerrar sesión</button>
+      </div>
+
+      <div class="referral-card">
+        <span class="referral-eyebrow mono">TU CÓDIGO DE ACOMPAÑANTE / REFERIDO</span>
+        <div class="referral-row">
+          <strong class="referral-code mono" id="profileReferralCode">—</strong>
+          <div class="referral-actions">
+            <button type="button" class="btn btn-light btn-sm" id="copyRefCodeBtn">Copiar</button>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-sm" id="shareRefWaBtn">WhatsApp</a>
+          </div>
+        </div>
+        <p class="referral-hint">Compártelo con un amigo para que lo ingrese al reservar (o avisa al llegar juntos al estudio).</p>
+      </div>
+
+      <div class="profile-section">
+        <h4 class="profile-subheading mono">MI PROGRESO EN CAMPAÑAS</h4>
+        <div class="profile-list" id="profileCampaignsList"></div>
+      </div>
+
+      <div class="profile-section">
+        <h4 class="profile-subheading mono">MIS CITAS RECIENTES</h4>
+        <div class="profile-list" id="profileBookingsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+
+</html>

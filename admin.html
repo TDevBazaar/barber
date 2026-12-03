@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#F6F4F0" />
+  <title>3N1K Barber — Panel de Administración</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+
+<body class="admin-body">
+  <!-- =========================================================
+       LOGIN DEL DUEÑO DEL NEGOCIO
+  ========================================================== -->
+  <main class="login-screen" id="loginView">
+    <div class="login-card">
+      <div class="login-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="1" y="1" width="26" height="26" rx="5" stroke="currentColor" stroke-width="1.5" />
+            <path d="M8 9.5H20M14 9.5V19.5M9.5 19.5H18.5" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="square" />
+            <circle cx="20" cy="19.5" r="1.5" fill="#B68F59" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">3N1K</span>
+          <span class="brand-sub">ADMIN</span>
+        </span>
+      </div>
+
+      <span class="admin-eyebrow mono">PANEL PRIVADO DEL NEGOCIO</span>
+      <h1 class="login-title">Inicia sesión</h1>
+      <p class="login-desc">
+        Accede con tu correo y contraseña para administrar citas, servicios, precios, equipo y horarios.
+      </p>
+
+      <form id="loginForm" class="login-form" novalidate>
+        <div class="field">
+          <label for="loginEmail" class="field-label">Correo electrónico</label>
+          <input type="email" id="loginEmail" class="field-input" placeholder="admin@3n1kbarber.local"
+            autocomplete="email" required />
+        </div>
+
+        <div class="field">
+          <label for="loginPassword" class="field-label">Contraseña</label>
+          <input type="password" id="loginPassword" class="field-input mono" placeholder="••••••••"
+            autocomplete="current-password" required />
+          <span class="field-error" id="loginError" aria-live="polite"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">
+          <span class="btn-label">Entrar al panel</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+              stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </form>
+
+      <a href="index.html" class="login-back">← Volver al sitio público</a>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       PANEL PRINCIPAL DEL NEGOCIO
+  ========================================================== -->
+  <div class="admin-shell" id="dashboardView" hidden>
+    <header class="admin-header">
+      <div class="container admin-header-inner">
+        <div class="admin-header-left">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="1" y="1" width="26" height="26" rx="5" stroke="currentColor" stroke-width="1.5" />
+                <path d="M8 9.5H20M14 9.5V19.5M9.5 19.5H18.5" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="square" />
+                <circle cx="20" cy="19.5" r="1.5" fill="#B68F59" />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name" id="headerBusinessName">3N1K Barber</span>
+              <span class="brand-sub">ADMINISTRACIÓN</span>
+            </span>
+          </div>
+
+          <span class="mode-pill is-cloud mono">
+            <i class="mode-dot" aria-hidden="true"></i>
+            <span id="activeTenantText">En línea</span>
+          </span>
+        </div>
+
+        <div class="admin-header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshDashboardBtn">Actualizar</button>
+          <a href="index.html" class="btn btn-ghost btn-sm">Ver web</a>
+          <button type="button" class="btn btn-primary btn-sm" id="logoutBtn">Salir</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container admin-main">
+      <!-- KPIs -->
+      <section class="kpi-grid" aria-label="Resumen de actividad">
+        <article class="kpi-card">
+          <span class="kpi-label mono">CITAS HOY</span>
+          <strong class="kpi-value mono" id="kpiTodayCount">0</strong>
+          <span class="kpi-sub">Turnos activos del día</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label mono">PENDIENTES</span>
+          <strong class="kpi-value mono accent" id="kpiPendingCount">0</strong>
+          <span class="kpi-sub">Por confirmar</span>
+        </article>
+        <article class="kpi-card">
+          <span class="kpi-label mono">PRÓXIMAS</span>
+          <strong class="kpi-value mono" id="kpiUpcomingCount">0</strong>
+          <span class="kpi-sub">Agenda activa</span>
+        </article>
+        <article class="kpi-card kpi-card-dark">
+          <span class="kpi-label mono">INGRESOS HOY (EST.)</span>
+          <strong class="kpi-value mono" id="kpiTodayRevenue">0 CUP</strong>
+          <span class="kpi-sub">Citas no canceladas</span>
+        </article>
+      </section>
+
+      <!-- Pestañas del negocio -->
+      <nav class="admin-tabs" role="tablist" aria-label="Secciones de administración">
+        <button type="button" class="admin-tab is-active" role="tab" aria-selected="true" data-tab="citas">
+          <span>Citas</span>
+          <span class="tab-count mono" id="tabCitasCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="servicios">
+          <span>Servicios y Precios</span>
+          <span class="tab-count mono" id="tabServicesCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="equipo">
+          <span id="tabStaffLabel">Equipo</span>
+          <span class="tab-count mono" id="tabStaffCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="campanas">
+          <span>Campañas</span>
+          <span class="tab-count mono" id="tabCampaignsCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="bloqueos">
+          <span>Bloqueos</span>
+          <span class="tab-count mono" id="tabBlocksCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="configuracion">
+          <span>Negocio y Horarios</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: CITAS -->
+      <section class="tab-panel is-active" id="panel-citas" role="tabpanel">
+        <div class="toolbar">
+          <div class="filter-pills" role="group" aria-label="Filtrar citas">
+            <button type="button" class="filter-pill is-active" data-filter="today">Hoy</button>
+            <button type="button" class="filter-pill" data-filter="upcoming">Próximas</button>
+            <button type="button" class="filter-pill" data-filter="pending">Pendientes</button>
+            <button type="button" class="filter-pill" data-filter="all">Todas</button>
+          </div>
+
+          <div class="toolbar-right">
+            <select id="filterStaffSelect" class="toolbar-input" aria-label="Filtrar por profesional" hidden></select>
+            <input type="date" id="filterDateInput" class="toolbar-input mono" aria-label="Filtrar por fecha exacta" />
+            <input type="search" id="searchBookingsInput" class="toolbar-input"
+              placeholder="Buscar cliente, teléfono o código…" aria-label="Buscar citas" />
+            <button type="button" class="btn btn-primary btn-sm" id="openManualBookingBtn">+ Nueva cita</button>
+          </div>
+        </div>
+
+        <div class="bookings-list" id="bookingsList">
+          <div class="empty-state">Cargando citas…</div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SERVICIOS Y PRECIOS -->
+      <section class="tab-panel" id="panel-servicios" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h2 class="card-title" style="margin:0;">Catálogo de servicios y tarifas</h2>
+            <p class="card-desc" style="margin:4px 0 0;">Cada cambio de nombre, descripción o precio se refleja al instante en tu web.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="openNewServiceBtn">+ Nuevo servicio</button>
+        </div>
+
+        <div class="entity-grid" id="adminServicesList">
+          <div class="empty-state">Cargando servicios…</div>
+        </div>
+      </section>
+
+      <!-- TAB 3: EQUIPO / PROFESIONALES -->
+      <section class="tab-panel" id="panel-equipo" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h2 class="card-title" style="margin:0;" id="staffSectionTitle">Equipo de profesionales</h2>
+            <p class="card-desc" style="margin:4px 0 0;">
+              Con 1 profesional activo se asigna automáticamente. Al agregar 2 o más, tus clientes podrán elegir con quién agendar.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="openNewStaffBtn">+ Agregar profesional</button>
+        </div>
+
+        <div class="entity-grid" id="adminStaffList">
+          <div class="empty-state">Cargando profesionales…</div>
+        </div>
+      </section>
+
+      <!-- TAB: CAMPAÑAS (MISIONES Y RANKINGS) -->
+      <section class="tab-panel" id="panel-campanas" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h2 class="card-title" style="margin:0;">Campañas, misiones y rankings Top 3</h2>
+            <p class="card-desc" style="margin:4px 0 0;">
+              Crea retos con recompensas y vigencia. Solo los clientes con cuenta participan y las citas suman al marcarlas como <strong>Completadas</strong>.
+            </p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="openNewCampaignBtn">+ Nueva campaña</button>
+        </div>
+
+        <div class="entity-grid" id="adminCampaignsList">
+          <div class="empty-state">Cargando campañas…</div>
+        </div>
+      </section>
+
+      <!-- TAB 4: BLOQUEOS -->
+      <section class="tab-panel" id="panel-bloqueos" role="tabpanel" hidden>
+        <div class="blocks-layout">
+          <form class="admin-card" id="addBlockForm">
+            <h2 class="card-title">Bloquear día u hora</h2>
+            <p class="card-desc">Cierra todo el negocio o bloquea la agenda de un profesional específico.</p>
+
+            <div class="stack-fields">
+              <div class="field">
+                <label for="blockScopeStaff" class="field-label">Aplicar a</label>
+                <select id="blockScopeStaff" class="field-input">
+                  <option value="">Todo el negocio</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="blockDate" class="field-label">Fecha</label>
+                <input type="date" id="blockDate" class="field-input mono" required />
+              </div>
+              <div class="field">
+                <label for="blockType" class="field-label">Tipo de bloqueo</label>
+                <select id="blockType" class="field-input">
+                  <option value="ALL">Día completo cerrado</option>
+                  <option value="HOUR">Hora específica</option>
+                </select>
+              </div>
+              <div class="field" id="blockHourField" hidden>
+                <label for="blockHour" class="field-label">Hora a bloquear</label>
+                <select id="blockHour" class="field-input mono"></select>
+              </div>
+              <div class="field">
+                <label for="blockReason" class="field-label">Motivo <span class="optional-tag">(opcional)</span></label>
+                <input type="text" id="blockReason" class="field-input" placeholder="Ej. Día libre, diligencia personal…" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="saveBlockBtn">
+                <span class="btn-label">Agregar bloqueo</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="admin-card">
+            <h2 class="card-title">Bloqueos activos</h2>
+            <p class="card-desc">Fechas y horarios cerrados actualmente.</p>
+            <div class="blocks-list" id="blocksList">
+              <div class="empty-state">No hay bloqueos registrados.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: NEGOCIO Y HORARIOS -->
+      <section class="tab-panel" id="panel-configuracion" role="tabpanel" hidden>
+        <form class="settings-layout" id="settingsForm">
+          <div class="admin-card">
+            <h2 class="card-title">Datos del negocio y horarios</h2>
+            <p class="card-desc">Administra la identidad del negocio, moneda, dirección, WhatsApp y la agenda general.</p>
+
+            <div class="stack-fields">
+              <div class="two-col">
+                <div class="field">
+                  <label for="cfgName" class="field-label">Nombre del negocio</label>
+                  <input type="text" id="cfgName" class="field-input" required />
+                </div>
+                <div class="field">
+                  <label for="cfgBusinessType" class="field-label">Rubro / Tipo</label>
+                  <select id="cfgBusinessType" class="field-input">
+                    <option value="barbershop">Barbería</option>
+                    <option value="salon">Salón de belleza / Uñas</option>
+                    <option value="spa">Spa / Estética</option>
+                    <option value="clinic">Clínica / Consultorio</option>
+                    <option value="studio">Estudio / Tatuajes / Foto</option>
+                    <option value="general">Negocio de servicios general</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="cfgTagline" class="field-label">Eslogan / Descripción corta</label>
+                <input type="text" id="cfgTagline" class="field-input" />
+              </div>
+
+              <div class="two-col">
+                <div class="field">
+                  <label for="cfgAddress" class="field-label">Dirección principal</label>
+                  <input type="text" id="cfgAddress" class="field-input" />
+                </div>
+                <div class="field">
+                  <label for="cfgAddressDetails" class="field-label">Referencias / Entre calles / Municipio</label>
+                  <input type="text" id="cfgAddressDetails" class="field-input" />
+                </div>
+              </div>
+
+              <div class="three-col">
+                <div class="field">
+                  <label for="cfgPhone" class="field-label">Teléfono visible</label>
+                  <input type="tel" id="cfgPhone" class="field-input mono" />
+                </div>
+                <div class="field">
+                  <label for="cfgWhatsapp" class="field-label">WhatsApp (solo dígitos)</label>
+                  <input type="tel" id="cfgWhatsapp" class="field-input mono" placeholder="5358883314" />
+                </div>
+                <div class="field">
+                  <label for="cfgCurrency" class="field-label">Moneda</label>
+                  <input type="text" id="cfgCurrency" class="field-input mono" placeholder="CUP" maxlength="10" />
+                </div>
+              </div>
+
+              <div class="two-col">
+                <div class="field">
+                  <label for="cfgStaffSingular" class="field-label">Etiqueta profesional (singular)</label>
+                  <input type="text" id="cfgStaffSingular" class="field-input" placeholder="Barbero / Estilista / Doctor" />
+                </div>
+                <div class="field">
+                  <label for="cfgStaffPlural" class="field-label">Etiqueta profesional (plural)</label>
+                  <input type="text" id="cfgStaffPlural" class="field-input" placeholder="Barberos / Estilistas / Doctores" />
+                </div>
+              </div>
+
+              <hr class="admin-divider" />
+
+              <div class="field">
+                <span class="field-label">Días laborables</span>
+                <div class="workdays-selector" id="workDaysSelector">
+                  <button type="button" class="day-toggle" data-day-index="1">Lu</button>
+                  <button type="button" class="day-toggle" data-day-index="2">Ma</button>
+                  <button type="button" class="day-toggle" data-day-index="3">Mi</button>
+                  <button type="button" class="day-toggle" data-day-index="4">Ju</button>
+                  <button type="button" class="day-toggle" data-day-index="5">Vi</button>
+                  <button type="button" class="day-toggle" data-day-index="6">Sá</button>
+                  <button type="button" class="day-toggle" data-day-index="0">Do</button>
+                </div>
+              </div>
+
+              <div class="two-col">
+                <div class="field">
+                  <label for="cfgOpenTime" class="field-label">Hora de apertura</label>
+                  <input type="time" id="cfgOpenTime" class="field-input mono" required />
+                </div>
+                <div class="field">
+                  <label for="cfgCloseTime" class="field-label">Hora de cierre</label>
+                  <input type="time" id="cfgCloseTime" class="field-input mono" required />
+                </div>
+              </div>
+
+              <label class="switch-row">
+                <input type="checkbox" id="cfgBreakEnabled" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Activar pausa de almuerzo / descanso</span>
+              </label>
+
+              <div class="two-col" id="breakTimesRow">
+                <div class="field">
+                  <label for="cfgBreakStart" class="field-label">Inicio pausa</label>
+                  <input type="time" id="cfgBreakStart" class="field-input mono" />
+                </div>
+                <div class="field">
+                  <label for="cfgBreakEnd" class="field-label">Fin pausa</label>
+                  <input type="time" id="cfgBreakEnd" class="field-input mono" />
+                </div>
+              </div>
+
+              <div class="three-col">
+                <div class="field">
+                  <label for="cfgSlotInterval" class="field-label">Intervalo entre turnos</label>
+                  <select id="cfgSlotInterval" class="field-input mono">
+                    <option value="15">Cada 15 min</option>
+                    <option value="30">Cada 30 min</option>
+                    <option value="45">Cada 45 min</option>
+                    <option value="60">Cada 60 min</option>
+                    <option value="90">Cada 90 min</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="cfgMaxDaysAhead" class="field-label">Máx. días adelante</label>
+                  <input type="number" id="cfgMaxDaysAhead" class="field-input mono" min="1" max="180" required />
+                </div>
+                <div class="field">
+                  <label for="cfgMinNotice" class="field-label">Anticipación hoy (min)</label>
+                  <input type="number" id="cfgMinNotice" class="field-input mono" min="0" max="720" step="15" required />
+                </div>
+              </div>
+
+              <div class="settings-footer-actions">
+                <button type="submit" class="btn btn-primary btn-lg" id="saveSettingsBtn">
+                  <span class="btn-label">Guardar cambios</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="admin-card preview-card">
+            <span class="admin-eyebrow mono">VISTA PREVIA EN VIVO</span>
+            <h3 class="card-title">Turnos generados</h3>
+            <p class="card-desc" id="settingsPreviewMeta">Se actualizan según tu configuración.</p>
+            <div class="preview-slots-grid" id="settingsSlotsPreview"></div>
+          </aside>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL: CITA MANUAL -->
+  <div class="modal-backdrop" id="manualBookingModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="manualBookingModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">REGISTRO MANUAL</span>
+      <h3 class="modal-title">Agendar cita desde el panel</h3>
+      <form id="manualBookingForm" class="stack-fields">
+        <div class="two-col">
+          <div class="field">
+            <label for="manualService" class="field-label">Servicio</label>
+            <select id="manualService" class="field-input"></select>
+          </div>
+          <div class="field">
+            <label for="manualStaff" class="field-label" id="manualStaffLabel">Profesional</label>
+            <select id="manualStaff" class="field-input"></select>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="manualDate" class="field-label">Día</label>
+            <input type="date" id="manualDate" class="field-input mono" required />
+          </div>
+          <div class="field">
+            <label for="manualTime" class="field-label">Hora</label>
+            <select id="manualTime" class="field-input mono" required></select>
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="manualName" class="field-label">Nombre del cliente</label>
+            <input type="text" id="manualName" class="field-input" required />
+          </div>
+          <div class="field">
+            <label for="manualPhone" class="field-label">Teléfono / WhatsApp</label>
+            <input type="tel" id="manualPhone" class="field-input mono" required />
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="manualStatus" class="field-label">Estado inicial</label>
+            <select id="manualStatus" class="field-input">
+              <option value="confirmed">Confirmada</option>
+              <option value="pending">Pendiente</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="manualNotes" class="field-label">Notas <span class="optional-tag">(opcional)</span></label>
+            <input type="text" id="manualNotes" class="field-input" />
+          </div>
+        </div>
+        <span class="field-error" id="manualBookingError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="manualSaveBtn">
+          <span class="btn-label">Guardar cita</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SERVICIO -->
+  <div class="modal-backdrop" id="serviceModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="serviceModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">CATÁLOGO DE SERVICIOS</span>
+      <h3 class="modal-title" id="serviceModalTitle">Nuevo servicio</h3>
+      <form id="serviceForm" class="stack-fields">
+        <input type="hidden" id="svcId" />
+        <div class="two-col">
+          <div class="field">
+            <label for="svcName" class="field-label">Nombre del servicio</label>
+            <input type="text" id="svcName" class="field-input" placeholder="Ej. Corte de Estilo" required />
+          </div>
+          <div class="field">
+            <label for="svcBadge" class="field-label">Etiqueta / Badge</label>
+            <input type="text" id="svcBadge" class="field-input mono" placeholder="Ej. 02 · POPULAR" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="svcDescription" class="field-label">Descripción</label>
+          <textarea id="svcDescription" class="field-input field-textarea" rows="2"></textarea>
+        </div>
+        <div class="field">
+          <label for="svcFeatures" class="field-label">Qué incluye <span class="optional-tag">(una línea por punto)</span></label>
+          <textarea id="svcFeatures" class="field-input field-textarea" rows="3" placeholder="Degradado moderno&#10;Incluye cejas"></textarea>
+        </div>
+        <div class="three-col">
+          <div class="field">
+            <label for="svcPrice" class="field-label">Precio</label>
+            <input type="number" id="svcPrice" class="field-input mono" min="0" step="0.01" required />
+          </div>
+          <div class="field">
+            <label for="svcDuration" class="field-label">Duración (min)</label>
+            <input type="number" id="svcDuration" class="field-input mono" min="5" max="480" value="45" required />
+          </div>
+          <div class="field">
+            <label for="svcOrder" class="field-label">Orden</label>
+            <input type="number" id="svcOrder" class="field-input mono" min="1" value="1" required />
+          </div>
+        </div>
+        <div class="switches-grid">
+          <label class="switch-row"><input type="checkbox" id="svcIsActive" checked /><span class="switch-track"></span><span>Activo en la web</span></label>
+          <label class="switch-row"><input type="checkbox" id="svcIsFeatured" /><span class="switch-track"></span><span>Tarjeta destacada</span></label>
+          <label class="switch-row"><input type="checkbox" id="svcIsExtra" /><span class="switch-track"></span><span>Es servicio extra</span></label>
+          <label class="switch-row"><input type="checkbox" id="svcAllowAddons" /><span class="switch-track"></span><span>Permite sumar extras</span></label>
+        </div>
+        <span class="field-error" id="serviceFormError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="serviceSaveBtn">
+          <span class="btn-label">Guardar servicio</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PROFESIONAL -->
+  <div class="modal-backdrop" id="staffModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="staffModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">EQUIPO DEL NEGOCIO</span>
+      <h3 class="modal-title" id="staffModalTitle">Nuevo profesional</h3>
+      <form id="staffForm" class="stack-fields">
+        <input type="hidden" id="stfId" />
+        <div class="two-col">
+          <div class="field">
+            <label for="stfName" class="field-label">Nombre</label>
+            <input type="text" id="stfName" class="field-input" placeholder="Ej. Carlos / Barbero 2" required />
+          </div>
+          <div class="field">
+            <label for="stfOrder" class="field-label">Orden</label>
+            <input type="number" id="stfOrder" class="field-input mono" min="1" value="1" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="stfSpecialty" class="field-label">Especialidad</label>
+          <input type="text" id="stfSpecialty" class="field-input" placeholder="Ej. Fade, barba y diseño clásico" />
+        </div>
+        <div class="switches-grid">
+          <label class="switch-row"><input type="checkbox" id="stfIsActive" checked /><span class="switch-track"></span><span>Activo para recibir citas</span></label>
+          <label class="switch-row"><input type="checkbox" id="stfUseBizSchedule" checked /><span class="switch-track"></span><span>Usar horario general del negocio</span></label>
+        </div>
+
+        <div id="staffCustomScheduleBox" class="custom-schedule-box" hidden>
+          <div class="field">
+            <span class="field-label">Días propios</span>
+            <div class="workdays-selector" id="stfWorkDaysSelector">
+              <button type="button" class="day-toggle" data-stf-day="1">Lu</button>
+              <button type="button" class="day-toggle" data-stf-day="2">Ma</button>
+              <button type="button" class="day-toggle" data-stf-day="3">Mi</button>
+              <button type="button" class="day-toggle" data-stf-day="4">Ju</button>
+              <button type="button" class="day-toggle" data-stf-day="5">Vi</button>
+              <button type="button" class="day-toggle" data-stf-day="6">Sá</button>
+              <button type="button" class="day-toggle" data-stf-day="0">Do</button>
+            </div>
+          </div>
+          <div class="two-col">
+            <div class="field">
+              <label for="stfOpenTime" class="field-label">Apertura</label>
+              <input type="time" id="stfOpenTime" class="field-input mono" value="09:00" />
+            </div>
+            <div class="field">
+              <label for="stfCloseTime" class="field-label">Cierre</label>
+              <input type="time" id="stfCloseTime" class="field-input mono" value="20:00" />
+            </div>
+          </div>
+        </div>
+
+        <span class="field-error" id="staffFormError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="staffSaveBtn">
+          <span class="btn-label">Guardar profesional</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR CAMPAÑA -->
+  <div class="modal-backdrop" id="campaignModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="campaignModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">FIDELIZACIÓN Y RETOS</span>
+      <h3 class="modal-title" id="campaignModalTitle">Nueva campaña</h3>
+
+      <div class="preset-row" id="campaignPresets">
+        <button type="button" class="preset-chip" data-preset="top-visits">Plantilla: Top 3 Visitas</button>
+        <button type="button" class="preset-chip" data-preset="top-spend">Plantilla: Top 3 Mayor Gasto</button>
+        <button type="button" class="preset-chip" data-preset="mission-referral">Plantilla: Trae un Acompañante</button>
+      </div>
+
+      <form id="campaignForm" class="stack-fields">
+        <input type="hidden" id="cmpId" />
+        <div class="field">
+          <label for="cmpTitle" class="field-label">Título de la campaña</label>
+          <input type="text" id="cmpTitle" class="field-input" placeholder="Ej. Top 3 Clientes del Mes" required />
+        </div>
+        <div class="field">
+          <label for="cmpDescription" class="field-label">Descripción y reglas</label>
+          <textarea id="cmpDescription" class="field-input field-textarea" rows="2" placeholder="Explica brevemente cómo ganar…"></textarea>
+        </div>
+
+        <div class="three-col">
+          <div class="field">
+            <label for="cmpMode" class="field-label">Modalidad</label>
+            <select id="cmpMode" class="field-input">
+              <option value="ranking">Ranking (Top N)</option>
+              <option value="mission">Misión (Meta individual)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cmpMetric" class="field-label">Qué se mide</label>
+            <select id="cmpMetric" class="field-input">
+              <option value="visits">Más visitas completadas</option>
+              <option value="spend">Más dinero gastado</option>
+              <option value="referrals">Traer acompañantes</option>
+            </select>
+          </div>
+          <div class="field" id="cmpTopCountField">
+            <label for="cmpTopCount" class="field-label">Puestos del podio</label>
+            <input type="number" id="cmpTopCount" class="field-input mono" min="1" max="10" value="3" />
+          </div>
+          <div class="field" id="cmpTargetField" hidden>
+            <label for="cmpTargetValue" class="field-label" id="cmpTargetLabel">Meta a cumplir</label>
+            <input type="number" id="cmpTargetValue" class="field-input mono" min="1" step="1" value="1" />
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="cmpRewardTitle" class="field-label">Recompensa principal</label>
+            <input type="text" id="cmpRewardTitle" class="field-input" placeholder="Ej. Corte Premium Gratis" required />
+          </div>
+          <div class="field">
+            <label for="cmpRewardDetails" class="field-label">Detalle de premios <span class="optional-tag">(opcional)</span></label>
+            <input type="text" id="cmpRewardDetails" class="field-input" placeholder="Ej. 1º Premium · 2º Estilo · 3º Barba" />
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="field">
+            <label for="cmpStartDate" class="field-label">Fecha de inicio</label>
+            <input type="date" id="cmpStartDate" class="field-input mono" required />
+          </div>
+          <div class="field">
+            <label for="cmpEndDate" class="field-label">Fecha de cierre</label>
+            <input type="date" id="cmpEndDate" class="field-input mono" required />
+          </div>
+        </div>
+
+        <div class="switches-grid">
+          <label class="switch-row">
+            <input type="checkbox" id="cmpAutoEnroll" checked />
+            <span class="switch-track"></span>
+            <span>Auto-inscribir clientes con cuenta</span>
+          </label>
+          <label class="switch-row">
+            <input type="checkbox" id="cmpIsActive" checked />
+            <span class="switch-track"></span>
+            <span>Campaña activa</span>
+          </label>
+        </div>
+
+        <span class="field-error" id="campaignFormError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="campaignSaveBtn">
+          <span class="btn-label">Guardar campaña</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RANKING Y PARTICIPANTES DE CAMPAÑA -->
+  <div class="modal-backdrop" id="campaignStandingsModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-standings">
+      <button type="button" class="modal-close" data-close-modal="campaignStandingsModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono" id="standingsEyebrow">RANKING EN VIVO</span>
+      <h3 class="modal-title" id="standingsModalTitle">Participantes</h3>
+      <p class="modal-desc" id="standingsModalMeta">—</p>
+
+      <!-- Registro presencial rápido (+1 Acompañante / Bono manual) -->
+      <form id="campaignBonusForm" class="bonus-inline-bar">
+        <input type="hidden" id="bonusCampaignId" />
+        <div class="bonus-inline-fields">
+          <select id="bonusCustomerSelect" class="field-input" required></select>
+          <input type="number" id="bonusAmountInput" class="field-input mono" value="1" min="1" step="1" style="max-width:95px;" />
+          <input type="text" id="bonusNoteInput" class="field-input" placeholder="Ej. Vino acompañado al local" />
+          <button type="submit" class="btn btn-primary btn-sm" id="bonusSubmitBtn">+ Acreditar</button>
+        </div>
+      </form>
+
+      <div class="standings-list" id="standingsList">
+        <div class="empty-state">Cargando participantes…</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+
+</html>
