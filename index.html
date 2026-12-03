@@ -360,189 +360,261 @@
         </div>
 
         <div class="booking-layout" id="bookingLayout">
-          <!-- Columna izquierda: Pasos interactivos -->
-          <form class="booking-steps" id="bookingForm" novalidate>
-            <!-- PASO 01: SERVICIO -->
-            <fieldset class="booking-block reveal">
-              <legend class="step-heading">
-                <span class="step-num mono">01</span>
-                <span>Elige tu servicio</span>
-              </legend>
-
-              <div class="booking-service-grid" id="bookingServiceGrid" role="radiogroup"
-                aria-label="Seleccionar servicio">
-                <!-- Generado / sincronizado por app.js -->
+          <!-- Columna izquierda: Wizard guiado paso a paso (slider) -->
+          <form class="booking-steps booking-wizard" id="bookingForm" novalidate>
+            <!-- Barra de progreso / pasos clickeables -->
+            <div class="wizard-header">
+              <div class="wizard-stepper" id="wizardStepper" role="tablist" aria-label="Pasos de reserva">
+                <!-- Poblado dinámicamente por app.js -->
               </div>
-
-              <!-- Extras dinámicos si el servicio permite complementos -->
-              <div id="addonExtrasList" class="addon-extras-list" hidden></div>
-            </fieldset>
-
-            <!-- PASO OPCIONAL: PROFESIONAL (Solo visible cuando el negocio tiene 2+ profesionales activos) -->
-            <fieldset class="booking-block reveal" id="staffBookingBlock" hidden>
-              <legend class="step-heading">
-                <span class="step-num mono" id="stepNumStaff">02</span>
-                <span id="staffStepTitle">Elige tu barbero</span>
-              </legend>
-              <div class="booking-staff-grid" id="bookingStaffGrid" role="radiogroup" aria-label="Seleccionar profesional">
-                <!-- Renderizado dinámicamente desde la API -->
+              <div class="wizard-progress-track" aria-hidden="true">
+                <div class="wizard-progress-fill" id="wizardProgressFill"></div>
               </div>
-            </fieldset>
+            </div>
 
-            <!-- PASO DÍA -->
-            <fieldset class="booking-block reveal">
-              <legend class="step-heading">
-                <span class="step-num mono" id="stepNumDate">02</span>
-                <span>Selecciona el día</span>
-              </legend>
-
-              <div class="quick-dates" id="quickDates" aria-label="Accesos rápidos de fecha">
-                <!-- Hoy, Mañana, Pasado -->
-              </div>
-
-              <div class="calendar-card">
-                <div class="calendar-header">
-                  <button type="button" class="cal-nav-btn" id="calPrevBtn" aria-label="Mes anterior">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-                        stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                  <div class="calendar-month-label" id="calMonthLabel">Noviembre 2026</div>
-                  <button type="button" class="cal-nav-btn" id="calNextBtn" aria-label="Mes siguiente">
-                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                      <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-                        stroke-linejoin="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="calendar-weekdays" aria-hidden="true">
-                  <span>Lu</span>
-                  <span>Ma</span>
-                  <span>Mi</span>
-                  <span>Ju</span>
-                  <span>Vi</span>
-                  <span>Sá</span>
-                  <span>Do</span>
-                </div>
-
-                <div class="calendar-days" id="calendarDays" role="grid" aria-label="Calendario de citas">
-                  <!-- Renderizado dinámicamente -->
-                </div>
-              </div>
-            </fieldset>
-
-            <!-- PASO HORA -->
-            <fieldset class="booking-block reveal">
-              <div class="step-heading-row">
+            <!-- Escenario del slider (solo se muestra el paso activo) -->
+            <div class="wizard-stage" id="wizardStage">
+              <!-- PASO 01: SERVICIO -->
+              <fieldset class="booking-block wizard-slide is-active" data-wizard-step="service">
                 <legend class="step-heading">
-                  <span class="step-num mono" id="stepNumTime">03</span>
-                  <span>Elige la hora</span>
+                  <span class="step-num mono">01</span>
+                  <span>Elige tu servicio</span>
                 </legend>
-                <div class="slot-legend" aria-label="Leyenda de horarios">
-                  <span><i class="legend-dot available"></i> Disponible</span>
-                  <span><i class="legend-dot selected"></i> Elegida</span>
-                  <span><i class="legend-dot busy"></i> Ocupada</span>
+                <p class="wizard-step-hint">Toca un servicio para pasar automáticamente al siguiente paso.</p>
+
+                <div class="booking-service-grid" id="bookingServiceGrid" role="radiogroup"
+                  aria-label="Seleccionar servicio">
+                  <!-- Generado / sincronizado por app.js -->
                 </div>
-              </div>
 
-              <div class="time-groups" id="timeSlotsContainer">
-                <!-- Mañana y Tarde renderizados dinámicamente -->
-              </div>
-            </fieldset>
+                <!-- Extras dinámicos si el servicio permite complementos -->
+                <div id="addonExtrasList" class="addon-extras-list" hidden></div>
+              </fieldset>
 
-            <!-- PASO TUS DATOS -->
-            <fieldset class="booking-block reveal">
-              <legend class="step-heading">
-                <span class="step-num mono" id="stepNumClient">04</span>
-                <span>Tus datos</span>
-              </legend>
-
-              <div class="booking-account-bar" id="bookingAccountBar">
-                <div class="booking-account-copy" id="bookingAccountCopy">
-                  Puedes reservar sin cuenta. Si inicias sesión, autocompletamos tus datos y sumas progreso en campañas.
+              <!-- PASO OPCIONAL: PROFESIONAL (Solo cuando el negocio tiene 2+ profesionales activos) -->
+              <fieldset class="booking-block wizard-slide" id="staffBookingBlock" data-wizard-step="staff" hidden>
+                <legend class="step-heading">
+                  <span class="step-num mono" id="stepNumStaff">02</span>
+                  <span id="staffStepTitle">Elige tu barbero</span>
+                </legend>
+                <p class="wizard-step-hint">Selecciona con quién prefieres atenderte para continuar.</p>
+                <div class="booking-staff-grid" id="bookingStaffGrid" role="radiogroup" aria-label="Seleccionar profesional">
+                  <!-- Renderizado dinámicamente desde la API -->
                 </div>
-                <button type="button" class="booking-account-action" id="bookingAccountActionBtn">
-                  Iniciar sesión →
+              </fieldset>
+
+              <!-- PASO DÍA -->
+              <fieldset class="booking-block wizard-slide" data-wizard-step="date" hidden>
+                <legend class="step-heading">
+                  <span class="step-num mono" id="stepNumDate">02</span>
+                  <span>Selecciona el día</span>
+                </legend>
+                <p class="wizard-step-hint">Elige una fecha disponible y pasaremos directo a los horarios.</p>
+
+                <div class="quick-dates" id="quickDates" aria-label="Accesos rápidos de fecha">
+                  <!-- Hoy, Mañana, Pasado -->
+                </div>
+
+                <div class="calendar-card">
+                  <div class="calendar-header">
+                    <button type="button" class="cal-nav-btn" id="calPrevBtn" aria-label="Mes anterior">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                    <div class="calendar-month-label" id="calMonthLabel">Noviembre 2026</div>
+                    <button type="button" class="cal-nav-btn" id="calNextBtn" aria-label="Mes siguiente">
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="calendar-weekdays" aria-hidden="true">
+                    <span>Lu</span>
+                    <span>Ma</span>
+                    <span>Mi</span>
+                    <span>Ju</span>
+                    <span>Vi</span>
+                    <span>Sá</span>
+                    <span>Do</span>
+                  </div>
+
+                  <div class="calendar-days" id="calendarDays" role="grid" aria-label="Calendario de citas">
+                    <!-- Renderizado dinámicamente -->
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- PASO HORA -->
+              <fieldset class="booking-block wizard-slide" data-wizard-step="time" hidden>
+                <div class="step-heading-row">
+                  <legend class="step-heading">
+                    <span class="step-num mono" id="stepNumTime">03</span>
+                    <span>Elige la hora</span>
+                  </legend>
+                  <div class="slot-legend" aria-label="Leyenda de horarios">
+                    <span><i class="legend-dot available"></i> Disponible</span>
+                    <span><i class="legend-dot selected"></i> Elegida</span>
+                    <span><i class="legend-dot busy"></i> Ocupada</span>
+                  </div>
+                </div>
+                <p class="wizard-step-hint" id="wizardTimeHint">Toca tu horario preferido para avanzar a tus datos.</p>
+
+                <div class="time-groups" id="timeSlotsContainer">
+                  <!-- Mañana y Tarde renderizados dinámicamente -->
+                </div>
+              </fieldset>
+
+              <!-- PASO TUS DATOS -->
+              <fieldset class="booking-block wizard-slide" data-wizard-step="client" hidden>
+                <legend class="step-heading">
+                  <span class="step-num mono" id="stepNumClient">04</span>
+                  <span>Tus datos</span>
+                </legend>
+
+                <div class="booking-account-bar" id="bookingAccountBar">
+                  <div class="booking-account-copy" id="bookingAccountCopy">
+                    Puedes reservar sin cuenta. Si inicias sesión, autocompletamos tus datos y sumas progreso en campañas.
+                  </div>
+                  <button type="button" class="booking-account-action" id="bookingAccountActionBtn">
+                    Iniciar sesión →
+                  </button>
+                </div>
+
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="clientName" class="field-label">Nombre completo</label>
+                    <input type="text" id="clientName" name="clientName" class="field-input"
+                      placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
+                    <span class="field-error" id="clientNameError" aria-live="polite"></span>
+                  </div>
+
+                  <div class="field">
+                    <label for="clientPhone" class="field-label">Teléfono / WhatsApp</label>
+                    <input type="tel" id="clientPhone" name="clientPhone" class="field-input mono"
+                      placeholder="+53 5XXX XXXX" autocomplete="tel" required />
+                    <span class="field-error" id="clientPhoneError" aria-live="polite"></span>
+                  </div>
+
+                  <div class="field field-full">
+                    <label for="clientReferralCode" class="field-label">
+                      Código de acompañante / referido <span class="optional-tag">(opcional)</span>
+                    </label>
+                    <input type="text" id="clientReferralCode" name="clientReferralCode" class="field-input mono"
+                      placeholder="Ej. 3N1K-A7K2 (si vienes invitado por un amigo)" maxlength="24" />
+                  </div>
+
+                  <div class="field field-full">
+                    <label for="clientNotes" class="field-label">
+                      Notas del corte <span class="optional-tag">(opcional)</span>
+                    </label>
+                    <textarea id="clientNotes" name="clientNotes" class="field-input field-textarea" rows="2"
+                      placeholder="Ej. Degradado medio, dejar un poco de volumen arriba..."></textarea>
+                  </div>
+                </div>
+              </fieldset>
+
+              <!-- PASO FINAL: LISTO PARA CONFIRMAR EN EL RESUMEN -->
+              <div class="booking-block wizard-slide wizard-ready-card" data-wizard-step="review" hidden>
+                <div class="wizard-ready-icon" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                      stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <span class="wizard-ready-eyebrow mono">PASOS COMPLETADOS</span>
+                <h3 class="wizard-ready-title">Todo listo para confirmar tu cita</h3>
+                <p class="wizard-ready-desc" id="wizardReadyDesc">
+                  Revisa tus datos en la tarjeta negra de resumen y pulsa <strong>Confirmar cita</strong>. Si deseas
+                  modificar algún detalle, puedes editarlo directamente desde el resumen o volver al paso anterior.
+                </p>
+                <div class="wizard-ready-checklist" id="wizardReadyChecklist">
+                  <!-- Chips de verificación poblados dinámicamente -->
+                </div>
+                <button type="button" class="btn btn-primary btn-lg wizard-scroll-summary-btn" id="wizardScrollSummaryBtn">
+                  <span>Ir a confirmar en el resumen</span>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                      stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
                 </button>
               </div>
+            </div>
 
-              <div class="form-grid">
-                <div class="field">
-                  <label for="clientName" class="field-label">Nombre completo</label>
-                  <input type="text" id="clientName" name="clientName" class="field-input"
-                    placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
-                  <span class="field-error" id="clientNameError" aria-live="polite"></span>
-                </div>
+            <!-- Navegación inferior del slider (siempre con botón Paso anterior) -->
+            <div class="wizard-nav" id="wizardNav">
+              <button type="button" class="btn btn-ghost wizard-prev-btn" id="wizardPrevBtn" hidden>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M12.5 8H3.5M3.5 8L7.5 4M3.5 8L7.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Paso anterior</span>
+              </button>
 
-                <div class="field">
-                  <label for="clientPhone" class="field-label">Teléfono / WhatsApp</label>
-                  <input type="tel" id="clientPhone" name="clientPhone" class="field-input mono"
-                    placeholder="+53 5XXX XXXX" autocomplete="tel" required />
-                  <span class="field-error" id="clientPhoneError" aria-live="polite"></span>
-                </div>
+              <span class="wizard-nav-status mono" id="wizardNavStatus">Paso 1 de 4</span>
 
-                <div class="field field-full">
-                  <label for="clientReferralCode" class="field-label">
-                    Código de acompañante / referido <span class="optional-tag">(opcional)</span>
-                  </label>
-                  <input type="text" id="clientReferralCode" name="clientReferralCode" class="field-input mono"
-                    placeholder="Ej. 3N1K-A7K2 (si vienes invitado por un amigo)" maxlength="24" />
-                </div>
-
-                <div class="field field-full">
-                  <label for="clientNotes" class="field-label">
-                    Notas del corte <span class="optional-tag">(opcional)</span>
-                  </label>
-                  <textarea id="clientNotes" name="clientNotes" class="field-input field-textarea" rows="2"
-                    placeholder="Ej. Degradado medio, dejar un poco de volumen arriba..."></textarea>
-                </div>
-              </div>
-            </fieldset>
+              <button type="button" class="btn btn-primary wizard-next-btn" id="wizardNextBtn" hidden>
+                <span id="wizardNextLabel">Siguiente</span>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.5 8H12.5M12.5 8L8.5 4M12.5 8L8.5 12" stroke="currentColor" stroke-width="1.5"
+                    stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
           </form>
 
-          <!-- Columna derecha: Ticket Resumen Sticky (Obsidiana) -->
-          <aside class="summary-column reveal reveal-delay-1" aria-label="Resumen de tu cita">
-            <div class="summary-ticket">
+          <!-- Columna derecha: Ticket Resumen Sticky (Obsidiana) — siempre visible y editable con popups -->
+          <aside class="summary-column" id="summaryColumn" aria-label="Resumen de tu cita">
+            <div class="summary-ticket" id="summaryTicket">
               <div class="ticket-header">
                 <div>
                   <span class="ticket-eyebrow mono">3N1K BARBER · CITA</span>
                   <h3 class="ticket-title">Resumen de reserva</h3>
                 </div>
-                <span class="ticket-badge mono">CITA PREVIA</span>
+                <span class="ticket-badge mono" id="ticketProgressBadge">0/4 LISTOS</span>
               </div>
 
               <div class="ticket-divider" aria-hidden="true"></div>
 
               <dl class="ticket-details">
-                <div class="ticket-row">
+                <div class="ticket-row ticket-row-interactive">
                   <dt>Servicio</dt>
-                  <dd id="summaryService">Corte de Estilo</dd>
+                  <dd id="summaryServiceCell"></dd>
                 </div>
-                <div class="ticket-row ticket-row-sub" id="summaryServiceNoteRow">
+                <div class="ticket-row ticket-row-sub" id="summaryServiceNoteRow" hidden>
                   <dt>Incluye</dt>
-                  <dd id="summaryServiceNote">Degradado moderno + perfilado de cejas</dd>
+                  <dd id="summaryServiceNote"></dd>
                 </div>
-                <div class="ticket-row" id="summaryStaffRow" hidden>
+                <div class="ticket-row ticket-row-interactive" id="summaryExtrasRow" hidden>
+                  <dt>Complemento</dt>
+                  <dd id="summaryExtrasCell"></dd>
+                </div>
+                <div class="ticket-row ticket-row-interactive" id="summaryStaffRow" hidden>
                   <dt id="summaryStaffLabel">Barbero</dt>
-                  <dd id="summaryStaff">Cualquier disponible</dd>
+                  <dd id="summaryStaffCell"></dd>
                 </div>
-                <div class="ticket-row">
+                <div class="ticket-row ticket-row-interactive">
                   <dt>Día</dt>
-                  <dd id="summaryDate" class="mono">—</dd>
+                  <dd id="summaryDateCell"></dd>
                 </div>
-                <div class="ticket-row">
+                <div class="ticket-row ticket-row-interactive">
                   <dt>Hora</dt>
-                  <dd id="summaryTime" class="mono">—</dd>
+                  <dd id="summaryTimeCell"></dd>
                 </div>
-                <div class="ticket-row">
+                <div class="ticket-row" id="summaryDurationRow" hidden>
                   <dt>Duración est.</dt>
-                  <dd id="summaryDuration" class="mono">~45 min</dd>
+                  <dd id="summaryDuration" class="mono">—</dd>
                 </div>
-                <div class="ticket-row">
+                <div class="ticket-row ticket-row-interactive">
                   <dt>Cliente</dt>
-                  <dd id="summaryClient" class="muted">Sin especificar</dd>
+                  <dd id="summaryClientCell"></dd>
+                </div>
+                <div class="ticket-row ticket-row-interactive" id="summaryNotesRow">
+                  <dt>Notas / Ref.</dt>
+                  <dd id="summaryNotesCell"></dd>
                 </div>
               </dl>
 
@@ -553,7 +625,7 @@
                   <span class="total-label">Total estimado</span>
                   <span class="total-sub">Pago en el estudio</span>
                 </div>
-                <div class="total-price mono" id="summaryTotal">800 CUP</div>
+                <div class="total-price mono" id="summaryTotal">—</div>
               </div>
 
               <div class="booking-alert" id="bookingAlert" role="alert" hidden></div>
@@ -986,6 +1058,29 @@
       <div class="profile-section">
         <h4 class="profile-subheading mono">MIS CITAS RECIENTES</h4>
         <div class="profile-list" id="profileBookingsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: EDICIÓN RÁPIDA DESDE EL RESUMEN (POPUP POR CAMPO)
+  ========================================================== -->
+  <div class="modal-backdrop" id="quickEditModal" role="dialog" aria-modal="true" aria-labelledby="quickEditTitle"
+    aria-hidden="true">
+    <div class="modal-card modal-card-quick">
+      <button type="button" class="modal-close" id="closeQuickEditBtn" aria-label="Cerrar ventana">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <span class="modal-eyebrow mono" id="quickEditEyebrow">COMPLETAR DATO</span>
+      <h3 class="modal-title" id="quickEditTitle">Seleccionar</h3>
+      <p class="modal-desc" id="quickEditDesc"></p>
+
+      <div class="quick-edit-body" id="quickEditBody">
+        <!-- Poblado dinámicamente según el campo: servicio, complementos, barbero, día, hora, datos, notas -->
       </div>
     </div>
   </div>

@@ -48,8 +48,8 @@
 
     selectedServiceId: null,
     selectedExtraIds: new Set(),
-    selectedStaffId: 'ANY',
-    selectedDate: new Date(today),
+    selectedStaffId: null,
+    selectedDate: null,
     viewYear: today.getFullYear(),
     viewMonth: today.getMonth(),
     selectedTime: '',
@@ -57,6 +57,13 @@
     clientPhone: '',
     clientReferralCode: '',
     clientNotes: '',
+
+    wizardStepKey: 'service',
+    wizardAdvanceTimer: null,
+    summaryHighlightTimer: null,
+    quickEditField: null,
+    quickViewYear: today.getFullYear(),
+    quickViewMonth: today.getMonth(),
   };
 
   const el = {
@@ -97,6 +104,18 @@
     stepNumDate: document.getElementById('stepNumDate'),
     stepNumTime: document.getElementById('stepNumTime'),
     stepNumClient: document.getElementById('stepNumClient'),
+    wizardStepper: document.getElementById('wizardStepper'),
+    wizardProgressFill: document.getElementById('wizardProgressFill'),
+    wizardStage: document.getElementById('wizardStage'),
+    wizardTimeHint: document.getElementById('wizardTimeHint'),
+    wizardReadyDesc: document.getElementById('wizardReadyDesc'),
+    wizardReadyChecklist: document.getElementById('wizardReadyChecklist'),
+    wizardScrollSummaryBtn: document.getElementById('wizardScrollSummaryBtn'),
+    wizardNav: document.getElementById('wizardNav'),
+    wizardPrevBtn: document.getElementById('wizardPrevBtn'),
+    wizardNavStatus: document.getElementById('wizardNavStatus'),
+    wizardNextBtn: document.getElementById('wizardNextBtn'),
+    wizardNextLabel: document.getElementById('wizardNextLabel'),
     quickDates: document.getElementById('quickDates'),
     calPrevBtn: document.getElementById('calPrevBtn'),
     calNextBtn: document.getElementById('calNextBtn'),
@@ -115,18 +134,34 @@
     clientNotes: document.getElementById('clientNotes'),
     clientNameError: document.getElementById('clientNameError'),
     clientPhoneError: document.getElementById('clientPhoneError'),
-    summaryService: document.getElementById('summaryService'),
+    summaryColumn: document.getElementById('summaryColumn'),
+    summaryTicket: document.getElementById('summaryTicket'),
+    ticketProgressBadge: document.getElementById('ticketProgressBadge'),
+    summaryServiceCell: document.getElementById('summaryServiceCell'),
+    summaryServiceNoteRow: document.getElementById('summaryServiceNoteRow'),
     summaryServiceNote: document.getElementById('summaryServiceNote'),
+    summaryExtrasRow: document.getElementById('summaryExtrasRow'),
+    summaryExtrasCell: document.getElementById('summaryExtrasCell'),
     summaryStaffRow: document.getElementById('summaryStaffRow'),
     summaryStaffLabel: document.getElementById('summaryStaffLabel'),
-    summaryStaff: document.getElementById('summaryStaff'),
-    summaryDate: document.getElementById('summaryDate'),
-    summaryTime: document.getElementById('summaryTime'),
+    summaryStaffCell: document.getElementById('summaryStaffCell'),
+    summaryDateCell: document.getElementById('summaryDateCell'),
+    summaryTimeCell: document.getElementById('summaryTimeCell'),
+    summaryDurationRow: document.getElementById('summaryDurationRow'),
     summaryDuration: document.getElementById('summaryDuration'),
-    summaryClient: document.getElementById('summaryClient'),
+    summaryClientCell: document.getElementById('summaryClientCell'),
+    summaryNotesRow: document.getElementById('summaryNotesRow'),
+    summaryNotesCell: document.getElementById('summaryNotesCell'),
     summaryTotal: document.getElementById('summaryTotal'),
     copyAddressBtn: document.getElementById('copyAddressBtn'),
     copyAddressLabel: document.getElementById('copyAddressLabel'),
+
+    quickEditModal: document.getElementById('quickEditModal'),
+    closeQuickEditBtn: document.getElementById('closeQuickEditBtn'),
+    quickEditEyebrow: document.getElementById('quickEditEyebrow'),
+    quickEditTitle: document.getElementById('quickEditTitle'),
+    quickEditDesc: document.getElementById('quickEditDesc'),
+    quickEditBody: document.getElementById('quickEditBody'),
 
     bookingModal: document.getElementById('bookingModal'),
     modalBookingCode: document.getElementById('modalBookingCode'),
@@ -172,6 +207,7 @@
   }
 
   function isSameDay(a, b) {
+    if (!a || !b) return false;
     return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
   }
 
@@ -224,7 +260,8 @@
   }
 
   function getSelectedService() {
-    return state.services.find((s) => s.id === state.selectedServiceId) || state.services[0] || null;
+    if (!state.selectedServiceId) return null;
+    return state.services.find((s) => s.id === state.selectedServiceId) || null;
   }
 
   function getSelectedExtras() {
@@ -236,7 +273,7 @@
   function getActiveCandidateStaff() {
     if (state.staff.length === 0) return [];
     if (state.staff.length === 1) return [state.staff[0]];
-    if (state.selectedStaffId === 'ANY') return state.staff;
+    if (!state.selectedStaffId || state.selectedStaffId === 'ANY') return state.staff;
     const found = state.staff.find((s) => s.id === state.selectedStaffId);
     return found ? [found] : state.staff;
   }
@@ -246,7 +283,7 @@
   }
 
   function getAllPossibleSlotsForDate(dateObj) {
-    if (!state.business) return [];
+    if (!dateObj || !state.business) return [];
     const dow = dateObj.getDay();
     const slotSet = new Set();
     getActiveCandidateStaff().forEach((st) => {
@@ -273,7 +310,7 @@
   }
 
   function isDateSelectable(dateObj) {
-    if (!state.business) return false;
+    if (!dateObj || !state.business) return false;
     const clean = stripTime(dateObj);
     if (clean < today || clean > getMaxDate()) return false;
     const iso = API.toIsoDate(clean);
@@ -286,7 +323,7 @@
   }
 
   function getAvailableSlotsForDate(dateObj) {
-    if (!isDateSelectable(dateObj)) return [];
+    if (!dateObj || !isDateSelectable(dateObj)) return [];
     const iso = API.toIsoDate(dateObj);
     return getAllPossibleSlotsForDate(dateObj).filter((t) => isSlotAvailable(iso, t));
   }
@@ -511,6 +548,7 @@
       el.clientPhone.value = state.customer.phone;
     }
     renderSummary();
+    renderWizardUi();
   }
 
   function updateCustomerUi() {
@@ -607,27 +645,34 @@
       state.closedDates = new Set(data.closedDates || []);
       state.closedDatesByStaff = data.closedDatesByStaff || {};
 
-      if (!preserveSelection || !state.services.some((s) => s.id === state.selectedServiceId)) {
-        const featured = state.services.find((s) => s.isFeatured) || state.services[0];
-        state.selectedServiceId = featured ? featured.id : null;
+      if (state.selectedServiceId && !state.services.some((s) => s.id === state.selectedServiceId)) {
+        state.selectedServiceId = null;
+        state.selectedExtraIds.clear();
       }
 
       if (state.staff.length === 1) {
         state.selectedStaffId = state.staff[0].id;
-      } else if (state.selectedStaffId !== 'ANY' && !state.staff.some((s) => s.id === state.selectedStaffId)) {
-        state.selectedStaffId = 'ANY';
+      } else if (state.selectedStaffId && state.selectedStaffId !== 'ANY' && !state.staff.some((s) => s.id === state.selectedStaffId)) {
+        state.selectedStaffId = null;
       }
 
-      if (!preserveSelection || !isDateSelectable(state.selectedDate)) {
-        const bestDate = findFirstAvailableDate(today);
-        state.selectedDate = bestDate;
-        state.viewYear = bestDate.getFullYear();
-        state.viewMonth = bestDate.getMonth();
+      const firstAvail = findFirstAvailableDate(today);
+      if (!preserveSelection) {
+        state.viewYear = firstAvail.getFullYear();
+        state.viewMonth = firstAvail.getMonth();
+        state.quickViewYear = firstAvail.getFullYear();
+        state.quickViewMonth = firstAvail.getMonth();
+      }
+      if (state.selectedDate && !isDateSelectable(state.selectedDate)) {
+        state.selectedDate = null;
+        state.selectedTime = '';
       }
 
-      const available = getAvailableSlotsForDate(state.selectedDate);
-      if (!state.selectedTime || !available.includes(state.selectedTime)) {
-        state.selectedTime = available[0] || '';
+      if (state.selectedDate && state.selectedTime) {
+        const available = getAvailableSlotsForDate(state.selectedDate);
+        if (!available.includes(state.selectedTime)) {
+          state.selectedTime = '';
+        }
       }
 
       hydrateBusinessInfo();
@@ -644,6 +689,7 @@
       renderCalendar();
       renderTimeSlots();
       renderSummary();
+      renderWizardUi();
     }
   }
 
@@ -919,7 +965,6 @@
 
   function renderStaffSelector() {
     const showMulti = state.staff.length >= 2;
-    el.staffBookingBlock.hidden = !showMulti;
     el.summaryStaffRow.hidden = !showMulti;
 
     if (!showMulti) {
@@ -1012,6 +1057,15 @@
       el.timeSlotsContainer.innerHTML = '<div class="slots-status-msg">No se pudo cargar la disponibilidad. Verifica que la API .NET esté activa.</div>';
       return;
     }
+    if (!state.selectedDate) {
+      el.timeSlotsContainer.innerHTML = `
+        <div class="quick-empty-box">
+          <span>Primero elige el día en el paso anterior para ver los horarios disponibles.</span>
+          <button type="button" class="btn btn-primary btn-sm" data-goto-step="date">Elegir día →</button>
+        </div>
+      `;
+      return;
+    }
     if (!isDateSelectable(state.selectedDate)) {
       el.timeSlotsContainer.innerHTML = '<div class="slots-status-msg">Este día permanece cerrado. Selecciona otra fecha en el calendario.</div>';
       return;
@@ -1020,7 +1074,12 @@
     const isoDate = API.toIsoDate(state.selectedDate);
     const allSlots = getAllPossibleSlotsForDate(state.selectedDate);
     if (allSlots.length === 0 || allSlots.filter((t) => isSlotAvailable(isoDate, t)).length === 0) {
-      el.timeSlotsContainer.innerHTML = '<div class="slots-status-msg">No quedan turnos disponibles para este día. Prueba otra fecha.</div>';
+      el.timeSlotsContainer.innerHTML = `
+        <div class="quick-empty-box">
+          <span>No quedan turnos disponibles para el ${escapeHtml(formatDateDisplay(state.selectedDate))}.</span>
+          <button type="button" class="btn btn-outline btn-sm" data-goto-step="date">← Elegir otro día</button>
+        </div>
+      `;
       return;
     }
 
@@ -1038,31 +1097,706 @@
     `).join('');
   }
 
+  /* =========================================================================
+     WIZARD SLIDER PASO A PASO + TARJETA RESUMEN INTERACTIVA
+  ========================================================================= */
+  function getRequiredWizardSteps() {
+    return state.staff.length >= 2
+      ? ['service', 'staff', 'date', 'time', 'client']
+      : ['service', 'date', 'time', 'client'];
+  }
+
+  function getWizardSteps() {
+    return [...getRequiredWizardSteps(), 'review'];
+  }
+
+  function getStepMeta(stepKey) {
+    const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
+    const map = {
+      service: { short: 'Servicio', title: 'Elige tu servicio' },
+      staff: { short: staffLabel, title: `Elige tu ${staffLabel.toLowerCase()}` },
+      date: { short: 'Día', title: 'Selecciona el día' },
+      time: { short: 'Hora', title: 'Elige la hora' },
+      client: { short: 'Datos', title: 'Tus datos' },
+      review: { short: 'Resumen', title: 'Confirmar reserva' },
+    };
+    return map[stepKey] || { short: stepKey, title: stepKey };
+  }
+
+  function isStepComplete(stepKey) {
+    if (stepKey === 'service') return Boolean(getSelectedService());
+    if (stepKey === 'staff') return Boolean(state.selectedStaffId);
+    if (stepKey === 'date') return Boolean(state.selectedDate && isDateSelectable(state.selectedDate));
+    if (stepKey === 'time') {
+      return Boolean(state.selectedTime && state.selectedDate && getAvailableSlotsForDate(state.selectedDate).includes(state.selectedTime));
+    }
+    if (stepKey === 'client') {
+      return Boolean(state.clientName.trim() && state.clientPhone.replace(/[^\d]/g, '').length >= 6);
+    }
+    return false;
+  }
+
+  function getFirstIncompleteStep() {
+    const req = getRequiredWizardSteps();
+    for (const key of req) {
+      if (!isStepComplete(key)) return key;
+    }
+    return 'review';
+  }
+
+  function highlightSummaryTicket(scrollIntoView = false) {
+    if (!el.summaryTicket) return;
+    el.summaryTicket.classList.add('is-highlighted');
+    clearTimeout(state.summaryHighlightTimer);
+    state.summaryHighlightTimer = setTimeout(() => {
+      el.summaryTicket?.classList.remove('is-highlighted');
+    }, 2200);
+    if (scrollIntoView) {
+      el.summaryTicket.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function goToWizardStep(stepKey, direction = 'forward', options = {}) {
+    clearTimeout(state.wizardAdvanceTimer);
+    const steps = getWizardSteps();
+    const target = steps.includes(stepKey) ? stepKey : steps[0];
+    state.wizardStepKey = target;
+    renderWizardUi(direction);
+
+    if (target === 'review') {
+      highlightSummaryTicket(Boolean(options.scrollToSummary));
+      if (options.focusConfirm && window.innerWidth > 1024) {
+        setTimeout(() => el.confirmBookingBtn?.focus({ preventScroll: true }), 260);
+      }
+    }
+  }
+
+  function scheduleAutoAdvance(fromStepKey, delayMs = 220) {
+    clearTimeout(state.wizardAdvanceTimer);
+    state.wizardAdvanceTimer = setTimeout(() => {
+      if (state.wizardStepKey !== fromStepKey) return;
+      const steps = getWizardSteps();
+      const idx = steps.indexOf(fromStepKey);
+      if (idx >= 0 && idx < steps.length - 1) {
+        goToWizardStep(steps[idx + 1], 'forward', { scrollToSummary: steps[idx + 1] === 'review' });
+      }
+    }, delayMs);
+  }
+
+  function validateClientStepInline() {
+    let ok = true;
+    el.clientName.classList.remove('has-error');
+    el.clientNameError.textContent = '';
+    el.clientPhone.classList.remove('has-error');
+    el.clientPhoneError.textContent = '';
+
+    if (!state.clientName.trim()) {
+      el.clientName.classList.add('has-error');
+      el.clientNameError.textContent = 'Ingresa tu nombre para identificar la cita.';
+      ok = false;
+    }
+    if (!state.clientPhone.trim() || state.clientPhone.replace(/[^\d]/g, '').length < 6) {
+      el.clientPhone.classList.add('has-error');
+      el.clientPhoneError.textContent = 'Ingresa un teléfono o WhatsApp válido.';
+      ok = false;
+    }
+    if (!ok) {
+      el.bookingForm.querySelector('.has-error')?.focus();
+    }
+    return ok;
+  }
+
+  function renderWizardReadyChecklist() {
+    if (!el.wizardReadyChecklist) return;
+    const req = getRequiredWizardSteps();
+    const service = getSelectedService();
+    const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
+    const stObj = state.staff.find((s) => s.id === state.selectedStaffId);
+
+    const rows = req.map((key) => {
+      const done = isStepComplete(key);
+      let label = getStepMeta(key).short;
+      let val = 'Pendiente';
+      if (key === 'service') val = service ? service.name : 'Sin elegir';
+      else if (key === 'staff') {
+        label = staffLabel;
+        val = !state.selectedStaffId ? 'Sin elegir' : (state.selectedStaffId === 'ANY' || !stObj ? 'Cualquier disponible' : stObj.name);
+      } else if (key === 'date') val = state.selectedDate ? formatDateDisplay(state.selectedDate) : 'Sin elegir';
+      else if (key === 'time') val = state.selectedTime ? API.formatTime12h(state.selectedTime) : 'Sin elegir';
+      else if (key === 'client') val = done ? state.clientName.trim() : 'Sin llenar';
+
+      return `
+        <button type="button" class="wizard-ready-chip ${done ? '' : 'is-missing'}" data-quick-edit="${key}">
+          <span class="wizard-ready-chip-label">
+            <small>${done ? '✓ ' : ''}${escapeHtml(label)}</small>
+            <strong>${escapeHtml(val)}</strong>
+          </span>
+          <span class="wizard-ready-chip-action">${done ? 'Editar' : '+ Llenar'}</span>
+        </button>
+      `;
+    });
+
+    el.wizardReadyChecklist.innerHTML = rows.join('');
+
+    const missing = req.filter((k) => !isStepComplete(k));
+    if (el.wizardReadyDesc) {
+      el.wizardReadyDesc.innerHTML = missing.length === 0
+        ? 'Revisa tus datos en la tarjeta negra de resumen y pulsa <strong>Confirmar cita</strong>. Puedes editar cualquier dato directamente desde ahí o volver al paso anterior.'
+        : 'Aún faltan algunos datos por completar. Puedes tocar cualquier campo abajo o en la tarjeta negra de resumen para llenarlo al instante.';
+    }
+  }
+
+  function renderWizardUi(slideDirection = null) {
+    const reqSteps = getRequiredWizardSteps();
+    const allSteps = getWizardSteps();
+    if (!allSteps.includes(state.wizardStepKey)) {
+      state.wizardStepKey = allSteps[0];
+    }
+
+    const activeIdx = allSteps.indexOf(state.wizardStepKey);
+
+    // 1. Renderizar Stepper clickeable superior
+    if (el.wizardStepper) {
+      el.wizardStepper.innerHTML = reqSteps.map((key, idx) => {
+        const done = isStepComplete(key);
+        const active = state.wizardStepKey === key;
+        const meta = getStepMeta(key);
+        return `
+          <button type="button" class="wizard-step-pill ${active ? 'is-active' : ''} ${done && !active ? 'is-done' : ''}"
+            role="tab" aria-selected="${active}" data-goto-step="${key}">
+            <span class="wizard-step-idx">${done && !active ? '✓' : `0${idx + 1}`}</span>
+            <span>${escapeHtml(meta.short)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // 2. Barra de progreso
+    if (el.wizardProgressFill) {
+      const pct = state.wizardStepKey === 'review'
+        ? 100
+        : Math.round(((Math.min(activeIdx, reqSteps.length - 1) + 1) / reqSteps.length) * 100);
+      el.wizardProgressFill.style.width = `${pct}%`;
+    }
+
+    // 3. Mostrar únicamente el slide activo con animación direccional
+    if (el.wizardStage) {
+      el.wizardStage.querySelectorAll('.wizard-slide').forEach((slide) => {
+        const key = slide.getAttribute('data-wizard-step');
+        const isActive = key === state.wizardStepKey;
+        slide.hidden = !isActive;
+        slide.classList.toggle('is-active', isActive);
+        slide.classList.remove('slide-from-right', 'slide-from-left');
+        if (isActive && slideDirection) {
+          void slide.offsetWidth;
+          slide.classList.add(slideDirection === 'backward' ? 'slide-from-left' : 'slide-from-right');
+        }
+      });
+    }
+
+    // 4. Hint dinámico en el paso de Hora
+    if (el.wizardTimeHint) {
+      el.wizardTimeHint.textContent = state.selectedDate
+        ? `Horarios para el ${formatDateDisplay(state.selectedDate)}. Toca una hora para pasar a tus datos.`
+        : 'Primero selecciona un día en el paso anterior.';
+    }
+
+    if (state.wizardStepKey === 'review') {
+      renderWizardReadyChecklist();
+    }
+
+    // 5. Navegación inferior: botón Paso anterior siempre presente desde paso 2
+    if (el.wizardPrevBtn) {
+      el.wizardPrevBtn.hidden = activeIdx <= 0;
+    }
+
+    if (el.wizardNavStatus) {
+      if (state.wizardStepKey === 'review') {
+        const doneCount = reqSteps.filter(isStepComplete).length;
+        el.wizardNavStatus.textContent = doneCount === reqSteps.length
+          ? '✓ Todos los pasos listos'
+          : `${doneCount} de ${reqSteps.length} pasos completados`;
+      } else {
+        const meta = getStepMeta(state.wizardStepKey);
+        el.wizardNavStatus.textContent = `Paso ${activeIdx + 1} de ${reqSteps.length} · ${meta.short}`;
+      }
+    }
+
+    if (el.wizardNextBtn && el.wizardNextLabel) {
+      if (state.wizardStepKey === 'client') {
+        el.wizardNextBtn.hidden = false;
+        el.wizardNextLabel.textContent = 'Ir al resumen';
+      } else if (state.wizardStepKey === 'review') {
+        el.wizardNextBtn.hidden = true;
+      } else {
+        const canAdvance = isStepComplete(state.wizardStepKey);
+        el.wizardNextBtn.hidden = !canAdvance;
+        el.wizardNextLabel.textContent = 'Siguiente';
+      }
+    }
+  }
+
   function renderSummary() {
     const service = getSelectedService();
     const extras = getSelectedExtras();
     const currency = (state.business && state.business.currency) || 'CUP';
+    const reqSteps = getRequiredWizardSteps();
+    const completedCount = reqSteps.filter(isStepComplete).length;
+    const allReady = completedCount === reqSteps.length;
 
+    if (el.ticketProgressBadge) {
+      el.ticketProgressBadge.textContent = allReady
+        ? `${completedCount}/${reqSteps.length} LISTO ✓`
+        : `${completedCount}/${reqSteps.length} LISTOS`;
+      el.ticketProgressBadge.classList.toggle('is-ready', allReady);
+    }
+
+    // Servicio
+    if (el.summaryServiceCell) {
+      el.summaryServiceCell.innerHTML = service
+        ? `<div class="ticket-value-group"><span class="ticket-value-main">${escapeHtml(service.name)}</span><button type="button" class="ticket-edit-btn" data-quick-edit="service">Cambiar</button></div>`
+        : '<button type="button" class="ticket-add-btn" data-quick-edit="service">+ Elegir</button>';
+    }
+
+    // Descripción / Incluye
+    if (el.summaryServiceNoteRow && el.summaryServiceNote) {
+      if (service && service.description) {
+        el.summaryServiceNoteRow.hidden = false;
+        el.summaryServiceNote.textContent = service.description;
+      } else {
+        el.summaryServiceNoteRow.hidden = true;
+      }
+    }
+
+    // Complementos opcionales (solo cuando el servicio los permite)
+    const availableExtras = service && service.allowExtraAddons
+      ? state.services.filter((s) => s.isExtra && s.id !== service.id)
+      : [];
+    if (el.summaryExtrasRow && el.summaryExtrasCell) {
+      if (availableExtras.length > 0) {
+        el.summaryExtrasRow.hidden = false;
+        const extraNames = extras.map((e) => e.name).join(', ');
+        el.summaryExtrasCell.innerHTML = extraNames
+          ? `<div class="ticket-value-group"><span class="ticket-value-main">+ ${escapeHtml(extraNames)}</span><button type="button" class="ticket-edit-btn" data-quick-edit="extras">Editar</button></div>`
+          : '<button type="button" class="ticket-add-btn ticket-add-btn-subtle" data-quick-edit="extras">+ Añadir</button>';
+      } else {
+        el.summaryExtrasRow.hidden = true;
+      }
+    }
+
+    // Barbero / Profesional (si hay 2+)
+    if (state.staff.length >= 2 && el.summaryStaffCell) {
+      const st = state.staff.find((s) => s.id === state.selectedStaffId);
+      const staffName = state.selectedStaffId === 'ANY' ? 'Cualquier disponible' : (st ? st.name : '');
+      el.summaryStaffCell.innerHTML = staffName
+        ? `<div class="ticket-value-group"><span class="ticket-value-main">${escapeHtml(staffName)}</span><button type="button" class="ticket-edit-btn" data-quick-edit="staff">Cambiar</button></div>`
+        : '<button type="button" class="ticket-add-btn" data-quick-edit="staff">+ Elegir</button>';
+    }
+
+    // Día
+    if (el.summaryDateCell) {
+      el.summaryDateCell.innerHTML = state.selectedDate
+        ? `<div class="ticket-value-group"><span class="ticket-value-main mono">${escapeHtml(formatDateDisplay(state.selectedDate))}</span><button type="button" class="ticket-edit-btn" data-quick-edit="date">Cambiar</button></div>`
+        : '<button type="button" class="ticket-add-btn" data-quick-edit="date">+ Elegir</button>';
+    }
+
+    // Hora
+    if (el.summaryTimeCell) {
+      el.summaryTimeCell.innerHTML = state.selectedTime
+        ? `<div class="ticket-value-group"><span class="ticket-value-main mono">${escapeHtml(API.formatTime12h(state.selectedTime))}</span><button type="button" class="ticket-edit-btn" data-quick-edit="time">Cambiar</button></div>`
+        : '<button type="button" class="ticket-add-btn" data-quick-edit="time">+ Elegir</button>';
+    }
+
+    // Duración y Total
     if (service) {
-      const extraNames = extras.map((e) => e.name).join(', ');
       const total = Number(service.price) + extras.reduce((sum, e) => sum + Number(e.price), 0);
       const duration = service.durationMinutes + extras.reduce((sum, e) => sum + e.durationMinutes, 0);
-      el.summaryService.textContent = extraNames ? `${service.name} + ${extraNames}` : service.name;
-      el.summaryServiceNote.textContent = service.description || 'Atención con cita previa';
-      el.summaryDuration.textContent = `~${duration} min`;
-      el.summaryTotal.textContent = API.formatMoney(total, currency);
+      if (el.summaryDurationRow) el.summaryDurationRow.hidden = false;
+      if (el.summaryDuration) el.summaryDuration.textContent = `~${duration} min`;
+      if (el.summaryTotal) el.summaryTotal.textContent = API.formatMoney(total, currency);
+    } else {
+      if (el.summaryDurationRow) el.summaryDurationRow.hidden = true;
+      if (el.summaryTotal) el.summaryTotal.textContent = '—';
     }
 
-    if (state.staff.length >= 2) {
-      const st = state.staff.find((s) => s.id === state.selectedStaffId);
-      el.summaryStaff.textContent = state.selectedStaffId === 'ANY' || !st ? 'Cualquier disponible' : st.name;
+    // Cliente
+    if (el.summaryClientCell) {
+      const cleanName = state.clientName.trim();
+      const cleanPhone = state.clientPhone.trim();
+      const phoneValid = cleanPhone.replace(/[^\d]/g, '').length >= 6;
+
+      if (cleanName && phoneValid) {
+        el.summaryClientCell.innerHTML = `
+          <div class="ticket-value-group">
+            <div class="ticket-value-stack">
+              <span class="ticket-value-main">${escapeHtml(cleanName)}</span>
+              <span class="ticket-value-sub mono">${escapeHtml(cleanPhone)}</span>
+            </div>
+            <button type="button" class="ticket-edit-btn" data-quick-edit="client">Editar</button>
+          </div>
+        `;
+      } else if (cleanName) {
+        el.summaryClientCell.innerHTML = `
+          <div class="ticket-value-group">
+            <span class="ticket-value-main">${escapeHtml(cleanName)}</span>
+            <button type="button" class="ticket-add-btn" data-quick-edit="client">+ Teléfono</button>
+          </div>
+        `;
+      } else {
+        el.summaryClientCell.innerHTML = '<button type="button" class="ticket-add-btn" data-quick-edit="client">+ Llenar</button>';
+      }
     }
 
-    el.summaryDate.textContent = formatDateDisplay(state.selectedDate);
-    el.summaryTime.textContent = state.selectedTime ? API.formatTime12h(state.selectedTime) : 'Sin elegir';
-    const cleanName = state.clientName.trim();
-    el.summaryClient.textContent = cleanName || 'Sin especificar';
-    el.summaryClient.classList.toggle('muted', !cleanName);
+    // Notas y código de referido (opcional)
+    if (el.summaryNotesCell) {
+      const parts = [];
+      if (state.clientReferralCode) parts.push(`Ref: ${state.clientReferralCode}`);
+      if (state.clientNotes.trim()) {
+        const trimmed = state.clientNotes.trim();
+        parts.push(trimmed.length > 26 ? `${trimmed.slice(0, 26)}…` : trimmed);
+      }
+      el.summaryNotesCell.innerHTML = parts.length > 0
+        ? `<div class="ticket-value-group"><span class="ticket-value-sub">${escapeHtml(parts.join(' · '))}</span><button type="button" class="ticket-edit-btn" data-quick-edit="notes">Editar</button></div>`
+        : '<button type="button" class="ticket-add-btn ticket-add-btn-subtle" data-quick-edit="notes">+ Añadir</button>';
+    }
+
+    if (state.wizardStepKey === 'review') {
+      renderWizardReadyChecklist();
+    }
+  }
+
+  /* =========================================================================
+     POPUPS ESPECÍFICOS DE EDICIÓN RÁPIDA DESDE LA TARJETA DE RESUMEN
+  ========================================================================= */
+  function openQuickEditModal(field) {
+    if (!el.quickEditModal) return;
+    state.quickEditField = field;
+    if (field === 'date') {
+      const baseDate = state.selectedDate || findFirstAvailableDate(today);
+      state.quickViewYear = baseDate.getFullYear();
+      state.quickViewMonth = baseDate.getMonth();
+    }
+    renderQuickEditModal();
+    openModalEl(el.quickEditModal);
+  }
+
+  function closeQuickEditAndSync(fromField = null) {
+    closeModalEl(el.quickEditModal);
+    state.quickEditField = null;
+    showBookingAlert('');
+    renderBookingServices();
+    renderStaffSelector();
+    renderQuickDates();
+    renderCalendar();
+    renderTimeSlots();
+    renderSummary();
+
+    const nextStep = getFirstIncompleteStep();
+    if (nextStep === 'review') {
+      goToWizardStep('review', 'forward', { scrollToSummary: false });
+      highlightSummaryTicket(false);
+    } else if (fromField && state.wizardStepKey === fromField) {
+      goToWizardStep(nextStep, 'forward');
+    } else {
+      renderWizardUi();
+    }
+  }
+
+  function renderQuickEditModal() {
+    const field = state.quickEditField;
+    const currency = (state.business && state.business.currency) || 'CUP';
+    const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
+
+    if (field === 'service') {
+      el.quickEditEyebrow.textContent = 'RESUMEN · SERVICIO';
+      el.quickEditTitle.textContent = 'Elige tu servicio';
+      el.quickEditDesc.textContent = 'Toca el servicio que deseas agendar para añadirlo al resumen.';
+
+      if (state.services.length === 0) {
+        el.quickEditBody.innerHTML = '<div class="slots-status-msg">Cargando servicios…</div>';
+        return;
+      }
+
+      el.quickEditBody.innerHTML = `
+        <div class="quick-service-list">
+          ${state.services.map((service) => {
+            const isSelected = service.id === state.selectedServiceId;
+            return `
+              <button type="button" class="service-option ${isSelected ? 'is-selected' : ''}" data-quick-select-service="${service.id}">
+                <span class="service-option-top">
+                  <span class="service-option-name">${escapeHtml(service.name)}</span>
+                  <span class="service-option-price">${Number(service.price)} ${escapeHtml(currency)}</span>
+                </span>
+                <span class="service-option-sub">${escapeHtml(service.description)} · ~${service.durationMinutes} min</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (field === 'extras') {
+      const current = getSelectedService();
+      const extraServices = current && current.allowExtraAddons
+        ? state.services.filter((s) => s.isExtra && s.id !== current.id)
+        : [];
+      el.quickEditEyebrow.textContent = 'RESUMEN · COMPLEMENTOS';
+      el.quickEditTitle.textContent = 'Añadir complementos';
+      el.quickEditDesc.textContent = current
+        ? `Complementos opcionales para ${current.name}.`
+        : 'Primero selecciona un servicio.';
+
+      if (!current || extraServices.length === 0) {
+        el.quickEditBody.innerHTML = `
+          <div class="quick-empty-box">
+            <span>Este servicio no tiene complementos adicionales disponibles.</span>
+            <button type="button" class="btn btn-primary btn-sm" data-quick-edit="service">Cambiar servicio</button>
+          </div>
+        `;
+        return;
+      }
+
+      el.quickEditBody.innerHTML = `
+        <form id="quickExtrasForm" class="quick-edit-form">
+          <div class="addon-extras-list">
+            ${extraServices.map((extra) => {
+              const checked = state.selectedExtraIds.has(extra.id);
+              return `
+                <label class="addon-toggle">
+                  <input type="checkbox" name="quickExtra" value="${extra.id}" ${checked ? 'checked' : ''} />
+                  <span class="addon-check" aria-hidden="true">
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                      <path d="M2.5 6.2L4.9 8.6L9.5 3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="addon-copy">
+                    <strong>${escapeHtml(extra.name)}</strong>
+                    <span>${escapeHtml(extra.description)}</span>
+                  </span>
+                  <span class="addon-price mono">+${Number(extra.price)} ${escapeHtml(currency)}</span>
+                </label>
+              `;
+            }).join('')}
+          </div>
+          <div class="quick-edit-actions">
+            <button type="submit" class="btn btn-primary btn-block">Guardar complementos</button>
+          </div>
+        </form>
+      `;
+      return;
+    }
+
+    if (field === 'staff') {
+      el.quickEditEyebrow.textContent = `RESUMEN · ${staffLabel.toUpperCase()}`;
+      el.quickEditTitle.textContent = `Elige tu ${staffLabel.toLowerCase()}`;
+      el.quickEditDesc.textContent = 'Selecciona con quién prefieres atenderte.';
+
+      const anyBtn = `
+        <button type="button" class="staff-option ${state.selectedStaffId === 'ANY' ? 'is-selected' : ''}" data-quick-select-staff="ANY">
+          <span class="staff-option-name">Cualquier disponible</span>
+          <span class="staff-option-sub">Te asignamos el primer ${escapeHtml(staffLabel.toLowerCase())} libre</span>
+        </button>
+      `;
+      el.quickEditBody.innerHTML = `
+        <div class="quick-service-list">
+          ${anyBtn}
+          ${state.staff.map((st) => `
+            <button type="button" class="staff-option ${state.selectedStaffId === st.id ? 'is-selected' : ''}" data-quick-select-staff="${st.id}">
+              <span class="staff-option-name">${escapeHtml(st.name)}</span>
+              <span class="staff-option-sub">${escapeHtml(st.specialty || 'Disponible con cita previa')}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (field === 'date') {
+      el.quickEditEyebrow.textContent = 'RESUMEN · FECHA';
+      el.quickEditTitle.textContent = 'Selecciona el día';
+      el.quickEditDesc.textContent = 'Elige una fecha disponible en el calendario.';
+
+      const quickOptions = [];
+      const maxDays = Math.min((state.business && state.business.maxDaysAhead) || 30, 14);
+      for (let offset = 0; offset <= maxDays && quickOptions.length < 3; offset++) {
+        const candidate = addDays(today, offset);
+        if (!isDateSelectable(candidate)) continue;
+        if (offset === 0 && getAvailableSlotsForDate(candidate).length === 0) continue;
+        const label = offset === 0 ? 'Hoy' : offset === 1 ? 'Mañana' : DAYS_LONG_ES[candidate.getDay()];
+        quickOptions.push({ label, date: candidate, iso: API.toIsoDate(candidate) });
+      }
+
+      const year = state.quickViewYear;
+      const month = state.quickViewMonth;
+      const maxDate = getMaxDate();
+      const prevDisabled = year === today.getFullYear() && month === today.getMonth();
+      const nextDisabled = year > maxDate.getFullYear() || (year === maxDate.getFullYear() && month >= maxDate.getMonth());
+      const firstDay = new Date(year, month, 1);
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const startOffset = (firstDay.getDay() + 6) % 7;
+
+      const dayCells = [];
+      for (let i = 0; i < startOffset; i++) dayCells.push('<span class="cal-day-empty" aria-hidden="true"></span>');
+      for (let day = 1; day <= daysInMonth; day++) {
+        const cellDate = new Date(year, month, day);
+        const selectable = isDateSelectable(cellDate);
+        const isSelected = isSameDay(cellDate, state.selectedDate);
+        const cls = ['cal-day'];
+        if (isSameDay(cellDate, today)) cls.push('is-today');
+        if (isSelected) cls.push('is-selected');
+        dayCells.push(`
+          <button type="button" class="${cls.join(' ')}" data-quick-select-date="${API.toIsoDate(cellDate)}"
+            ${!selectable ? 'disabled aria-disabled="true"' : ''} aria-pressed="${isSelected}">
+            ${day}
+          </button>
+        `);
+      }
+
+      el.quickEditBody.innerHTML = `
+        <div class="quick-dates">
+          ${quickOptions.map((opt) => `
+            <button type="button" class="quick-date-pill ${isSameDay(opt.date, state.selectedDate) ? 'is-selected' : ''}" data-quick-select-date="${opt.iso}">
+              ${opt.label} · ${opt.date.getDate()} ${MONTHS_SHORT_ES[opt.date.getMonth()]}
+            </button>
+          `).join('')}
+        </div>
+        <div class="calendar-card">
+          <div class="calendar-header">
+            <button type="button" class="cal-nav-btn" data-quick-cal-nav="prev" ${prevDisabled ? 'disabled' : ''} aria-label="Mes anterior">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <div class="calendar-month-label">${MONTHS_ES[month]} ${year}</div>
+            <button type="button" class="cal-nav-btn" data-quick-cal-nav="next" ${nextDisabled ? 'disabled' : ''} aria-label="Mes siguiente">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Lu</span><span>Ma</span><span>Mi</span><span>Ju</span><span>Vi</span><span>Sá</span><span>Do</span>
+          </div>
+          <div class="calendar-days">${dayCells.join('')}</div>
+        </div>
+      `;
+      return;
+    }
+
+    if (field === 'time') {
+      el.quickEditEyebrow.textContent = 'RESUMEN · HORARIO';
+      el.quickEditTitle.textContent = 'Elige la hora';
+
+      if (!state.selectedDate) {
+        el.quickEditDesc.textContent = 'Necesitamos saber qué día vendrás para mostrarte las horas libres.';
+        el.quickEditBody.innerHTML = `
+          <div class="quick-empty-box">
+            <span>Aún no has elegido una fecha.</span>
+            <button type="button" class="btn btn-primary" data-quick-edit="date">Elegir día primero →</button>
+          </div>
+        `;
+        return;
+      }
+
+      const isoDate = API.toIsoDate(state.selectedDate);
+      const allSlots = getAllPossibleSlotsForDate(state.selectedDate);
+      const availCount = allSlots.filter((t) => isSlotAvailable(isoDate, t)).length;
+      el.quickEditDesc.textContent = `Turnos disponibles para el ${formatDateDisplay(state.selectedDate)}.`;
+
+      if (availCount === 0) {
+        el.quickEditBody.innerHTML = `
+          <div class="quick-empty-box">
+            <span>No quedan horarios libres para esta fecha.</span>
+            <button type="button" class="btn btn-outline" data-quick-edit="date">Cambiar día</button>
+          </div>
+        `;
+        return;
+      }
+
+      el.quickEditBody.innerHTML = `
+        <div class="time-groups">
+          ${API.groupSlotsByPeriod(allSlots).map((group) => `
+            <div class="time-group">
+              <p class="time-group-label">${group.label}</p>
+              <div class="time-slots-grid">
+                ${group.slots.map((slot) => {
+                  const avail = isSlotAvailable(isoDate, slot);
+                  const selected = state.selectedTime === slot && avail;
+                  return `<button type="button" class="time-slot ${selected ? 'is-selected' : ''}" data-quick-select-time="${slot}" ${!avail ? 'disabled aria-disabled="true"' : ''}>${API.formatTime12h(slot)}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      return;
+    }
+
+    if (field === 'client') {
+      el.quickEditEyebrow.textContent = 'RESUMEN · TUS DATOS';
+      el.quickEditTitle.textContent = 'Datos para tu cita';
+      el.quickEditDesc.textContent = 'Completa tu nombre y teléfono para reservar tu turno.';
+
+      const authNotice = !state.customer
+        ? `<div class="booking-account-bar">
+             <div class="booking-account-copy">¿Tienes cuenta? Inicia sesión para autocompletar y sumar en campañas.</div>
+             <button type="button" class="booking-account-action" data-quick-open-auth="login">Iniciar sesión →</button>
+           </div>`
+        : '';
+
+      el.quickEditBody.innerHTML = `
+        ${authNotice}
+        <form id="quickClientForm" class="quick-edit-form" novalidate>
+          <div class="field">
+            <label for="quickClientName" class="field-label">Nombre completo</label>
+            <input type="text" id="quickClientName" class="field-input" value="${escapeHtml(state.clientName)}" placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
+            <span class="field-error" id="quickClientNameError" aria-live="polite"></span>
+          </div>
+          <div class="field">
+            <label for="quickClientPhone" class="field-label">Teléfono / WhatsApp</label>
+            <input type="tel" id="quickClientPhone" class="field-input mono" value="${escapeHtml(state.clientPhone)}" placeholder="+53 5XXX XXXX" autocomplete="tel" required />
+            <span class="field-error" id="quickClientPhoneError" aria-live="polite"></span>
+          </div>
+          <div class="field">
+            <label for="quickClientRef" class="field-label">Código de acompañante / referido <span class="optional-tag">(opcional)</span></label>
+            <input type="text" id="quickClientRef" class="field-input mono" value="${escapeHtml(state.clientReferralCode)}" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
+          </div>
+          <div class="field">
+            <label for="quickClientNotes" class="field-label">Notas del corte <span class="optional-tag">(opcional)</span></label>
+            <textarea id="quickClientNotes" class="field-input field-textarea" rows="2" placeholder="Ej. Degradado medio...">${escapeHtml(state.clientNotes)}</textarea>
+          </div>
+          <div class="quick-edit-actions">
+            <button type="submit" class="btn btn-primary btn-block">Guardar datos</button>
+          </div>
+        </form>
+      `;
+      setTimeout(() => document.getElementById('quickClientName')?.focus(), 60);
+      return;
+    }
+
+    if (field === 'notes') {
+      el.quickEditEyebrow.textContent = 'RESUMEN · OPCIONAL';
+      el.quickEditTitle.textContent = 'Notas y código de referido';
+      el.quickEditDesc.textContent = 'Añade preferencias para tu corte o un código de acompañante si vienes invitado.';
+
+      el.quickEditBody.innerHTML = `
+        <form id="quickNotesForm" class="quick-edit-form" novalidate>
+          <div class="field">
+            <label for="quickOnlyRef" class="field-label">Código de acompañante / referido <span class="optional-tag">(opcional)</span></label>
+            <input type="text" id="quickOnlyRef" class="field-input mono" value="${escapeHtml(state.clientReferralCode)}" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
+          </div>
+          <div class="field">
+            <label for="quickOnlyNotes" class="field-label">Notas del corte <span class="optional-tag">(opcional)</span></label>
+            <textarea id="quickOnlyNotes" class="field-input field-textarea" rows="3" placeholder="Ej. Degradado medio, dejar un poco de volumen arriba...">${escapeHtml(state.clientNotes)}</textarea>
+          </div>
+          <div class="quick-edit-actions">
+            <button type="submit" class="btn btn-primary btn-block">Guardar</button>
+          </div>
+        </form>
+      `;
+      setTimeout(() => document.getElementById('quickOnlyNotes')?.focus(), 60);
+    }
   }
 
   /* =========================================================================
@@ -1176,27 +1910,47 @@
   /* =========================================================================
      EVENTOS DE RESERVA E INTERACCIÓN GENERAL
   ========================================================================= */
-  function selectServiceById(serviceId, scrollToBooking = false) {
+  function selectServiceById(serviceId, scrollToBooking = false, autoAdvance = true) {
     const found = state.services.find((s) => s.id === serviceId);
     if (!found) return;
     state.selectedServiceId = found.id;
     if (!found.allowExtraAddons) state.selectedExtraIds.clear();
+    showBookingAlert('');
     renderBookingServices();
     renderSummary();
-    if (scrollToBooking) document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    renderWizardUi();
+
+    if (scrollToBooking) {
+      document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const steps = getWizardSteps();
+      const nextStep = steps[1] || 'date';
+      goToWizardStep(nextStep, 'forward');
+      return;
+    }
+
+    if (autoAdvance && state.wizardStepKey === 'service') {
+      scheduleAutoAdvance('service', 220);
+    }
   }
 
-  function applySelectedDate(dateObj) {
+  function applySelectedDate(dateObj, autoAdvance = false) {
     state.selectedDate = stripTime(dateObj);
     state.viewYear = state.selectedDate.getFullYear();
     state.viewMonth = state.selectedDate.getMonth();
     const available = getAvailableSlotsForDate(state.selectedDate);
-    state.selectedTime = available.includes(state.selectedTime) ? state.selectedTime : (available[0] || '');
+    if (!available.includes(state.selectedTime)) {
+      state.selectedTime = '';
+    }
     showBookingAlert('');
     renderQuickDates();
     renderCalendar();
     renderTimeSlots();
     renderSummary();
+    renderWizardUi();
+
+    if (autoAdvance && state.wizardStepKey === 'date') {
+      scheduleAutoAdvance('date', 240);
+    }
   }
 
   document.addEventListener('click', async (event) => {
@@ -1229,36 +1983,243 @@
       return;
     }
 
+    // Navegación directa del stepper o links internos de paso
+    const gotoStepBtn = event.target.closest('[data-goto-step]');
+    if (gotoStepBtn) {
+      const targetStep = gotoStepBtn.getAttribute('data-goto-step');
+      const steps = getWizardSteps();
+      const curIdx = steps.indexOf(state.wizardStepKey);
+      const nextIdx = steps.indexOf(targetStep);
+      goToWizardStep(targetStep, nextIdx < curIdx ? 'backward' : 'forward');
+      return;
+    }
+
+    // Botones + Elegir / + Llenar / + Añadir / Cambiar en la tarjeta negra de resumen
+    const quickEditBtn = event.target.closest('[data-quick-edit]');
+    if (quickEditBtn) {
+      const field = quickEditBtn.getAttribute('data-quick-edit');
+      openQuickEditModal(field);
+      return;
+    }
+
+    // Acciones dentro del modal de edición rápida (#quickEditModal)
+    const quickOpenAuth = event.target.closest('[data-quick-open-auth]');
+    if (quickOpenAuth) {
+      closeModalEl(el.quickEditModal);
+      state.quickEditField = null;
+      openAuthOrProfile(quickOpenAuth.getAttribute('data-quick-open-auth') || 'login');
+      return;
+    }
+
+    const quickServiceBtn = event.target.closest('[data-quick-select-service]');
+    if (quickServiceBtn) {
+      const sid = quickServiceBtn.getAttribute('data-quick-select-service');
+      const found = state.services.find((s) => s.id === sid);
+      if (found) {
+        state.selectedServiceId = found.id;
+        if (!found.allowExtraAddons) state.selectedExtraIds.clear();
+        closeQuickEditAndSync('service');
+      }
+      return;
+    }
+
+    const quickStaffBtn = event.target.closest('[data-quick-select-staff]');
+    if (quickStaffBtn) {
+      state.selectedStaffId = quickStaffBtn.getAttribute('data-quick-select-staff');
+      if (state.selectedDate && !isDateSelectable(state.selectedDate)) {
+        state.selectedDate = null;
+        state.selectedTime = '';
+      } else if (state.selectedDate && state.selectedTime) {
+        if (!getAvailableSlotsForDate(state.selectedDate).includes(state.selectedTime)) {
+          state.selectedTime = '';
+        }
+      }
+      closeQuickEditAndSync('staff');
+      return;
+    }
+
+    const quickCalNav = event.target.closest('[data-quick-cal-nav]');
+    if (quickCalNav && !quickCalNav.disabled) {
+      const dir = quickCalNav.getAttribute('data-quick-cal-nav');
+      if (dir === 'prev') {
+        if (state.quickViewMonth === 0) { state.quickViewMonth = 11; state.quickViewYear -= 1; } else state.quickViewMonth -= 1;
+      } else {
+        if (state.quickViewMonth === 11) { state.quickViewMonth = 0; state.quickViewYear += 1; } else state.quickViewMonth += 1;
+      }
+      renderQuickEditModal();
+      return;
+    }
+
+    const quickDateBtn = event.target.closest('[data-quick-select-date]');
+    if (quickDateBtn && !quickDateBtn.disabled) {
+      const picked = API.parseIsoDate(quickDateBtn.getAttribute('data-quick-select-date'));
+      state.selectedDate = stripTime(picked);
+      state.viewYear = state.selectedDate.getFullYear();
+      state.viewMonth = state.selectedDate.getMonth();
+      if (state.selectedTime && !getAvailableSlotsForDate(state.selectedDate).includes(state.selectedTime)) {
+        state.selectedTime = '';
+      }
+      closeQuickEditAndSync('date');
+      return;
+    }
+
+    const quickTimeBtn = event.target.closest('[data-quick-select-time]');
+    if (quickTimeBtn && !quickTimeBtn.disabled) {
+      state.selectedTime = quickTimeBtn.getAttribute('data-quick-select-time');
+      closeQuickEditAndSync('time');
+      return;
+    }
+
+    // Selección desde tarjetas del catálogo (Sección 01)
     const cardBtn = event.target.closest('[data-select-service]');
-    if (cardBtn) { selectServiceById(cardBtn.getAttribute('data-select-service'), true); return; }
+    if (cardBtn) { selectServiceById(cardBtn.getAttribute('data-select-service'), true, true); return; }
 
+    // Selección dentro del Wizard (Paso 1: Servicio) -> avanza directo al siguiente paso
     const bookingServiceBtn = event.target.closest('[data-booking-service]');
-    if (bookingServiceBtn) { selectServiceById(bookingServiceBtn.getAttribute('data-booking-service'), false); return; }
+    if (bookingServiceBtn) { selectServiceById(bookingServiceBtn.getAttribute('data-booking-service'), false, true); return; }
 
+    // Selección de profesional (Paso opcional) -> avanza directo a Día
     const staffBtn = event.target.closest('[data-staff-id]');
     if (staffBtn) {
       state.selectedStaffId = staffBtn.getAttribute('data-staff-id');
+      if (state.selectedDate && !isDateSelectable(state.selectedDate)) {
+        state.selectedDate = null;
+        state.selectedTime = '';
+      } else if (state.selectedDate && state.selectedTime) {
+        if (!getAvailableSlotsForDate(state.selectedDate).includes(state.selectedTime)) {
+          state.selectedTime = '';
+        }
+      }
       renderStaffSelector();
-      applySelectedDate(isDateSelectable(state.selectedDate) ? state.selectedDate : findFirstAvailableDate(today));
+      renderQuickDates();
+      renderCalendar();
+      renderTimeSlots();
+      renderSummary();
+      renderWizardUi();
+      if (state.wizardStepKey === 'staff') scheduleAutoAdvance('staff', 220);
       return;
     }
 
+    // Selección de fecha (accesos rápidos o calendario) -> avanza directo a Hora
     const quickPill = event.target.closest('[data-quick-iso]');
-    if (quickPill) { applySelectedDate(API.parseIsoDate(quickPill.getAttribute('data-quick-iso'))); return; }
+    if (quickPill) { applySelectedDate(API.parseIsoDate(quickPill.getAttribute('data-quick-iso')), true); return; }
 
     const dayBtn = event.target.closest('[data-day]');
     if (dayBtn && !dayBtn.disabled) {
-      applySelectedDate(new Date(state.viewYear, state.viewMonth, parseInt(dayBtn.getAttribute('data-day'), 10)));
+      applySelectedDate(new Date(state.viewYear, state.viewMonth, parseInt(dayBtn.getAttribute('data-day'), 10)), true);
       return;
     }
 
+    // Selección de hora -> avanza directo a Tus datos
     const slotBtn = event.target.closest('[data-time-slot]');
     if (slotBtn && !slotBtn.disabled) {
       state.selectedTime = slotBtn.getAttribute('data-time-slot');
       showBookingAlert('');
       renderTimeSlots();
       renderSummary();
+      renderWizardUi();
+      if (state.wizardStepKey === 'time') scheduleAutoAdvance('time', 220);
     }
+  });
+
+  // Formularios dentro de los popups rápidos (#quickEditModal)
+  el.quickEditBody?.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!form || form.tagName !== 'FORM') return;
+    event.preventDefault();
+
+    if (form.id === 'quickExtrasForm') {
+      state.selectedExtraIds.clear();
+      form.querySelectorAll('input[name="quickExtra"]:checked').forEach((inp) => {
+        state.selectedExtraIds.add(inp.value);
+      });
+      closeQuickEditAndSync('extras');
+      return;
+    }
+
+    if (form.id === 'quickClientForm') {
+      const nameEl = document.getElementById('quickClientName');
+      const phoneEl = document.getElementById('quickClientPhone');
+      const refEl = document.getElementById('quickClientRef');
+      const notesEl = document.getElementById('quickClientNotes');
+      const nameErr = document.getElementById('quickClientNameError');
+      const phoneErr = document.getElementById('quickClientPhoneError');
+
+      const nameVal = (nameEl?.value || '').trim();
+      const phoneVal = (phoneEl?.value || '').trim();
+      let ok = true;
+      if (nameErr) nameErr.textContent = '';
+      if (phoneErr) phoneErr.textContent = '';
+      nameEl?.classList.remove('has-error');
+      phoneEl?.classList.remove('has-error');
+
+      if (!nameVal) {
+        nameEl?.classList.add('has-error');
+        if (nameErr) nameErr.textContent = 'Ingresa tu nombre para identificar la cita.';
+        ok = false;
+      }
+      if (!phoneVal || phoneVal.replace(/[^\d]/g, '').length < 6) {
+        phoneEl?.classList.add('has-error');
+        if (phoneErr) phoneErr.textContent = 'Ingresa un teléfono o WhatsApp válido.';
+        ok = false;
+      }
+      if (!ok) {
+        form.querySelector('.has-error')?.focus();
+        return;
+      }
+
+      state.clientName = nameVal;
+      state.clientPhone = phoneVal;
+      state.clientReferralCode = (refEl?.value || '').trim().toUpperCase();
+      state.clientNotes = notesEl?.value || '';
+
+      el.clientName.value = state.clientName;
+      el.clientPhone.value = state.clientPhone;
+      el.clientReferralCode.value = state.clientReferralCode;
+      el.clientNotes.value = state.clientNotes;
+      el.clientName.classList.remove('has-error');
+      el.clientPhone.classList.remove('has-error');
+      el.clientNameError.textContent = '';
+      el.clientPhoneError.textContent = '';
+
+      closeQuickEditAndSync('client');
+      return;
+    }
+
+    if (form.id === 'quickNotesForm') {
+      const refEl = document.getElementById('quickOnlyRef');
+      const notesEl = document.getElementById('quickOnlyNotes');
+      state.clientReferralCode = (refEl?.value || '').trim().toUpperCase();
+      state.clientNotes = notesEl?.value || '';
+      el.clientReferralCode.value = state.clientReferralCode;
+      el.clientNotes.value = state.clientNotes;
+      closeQuickEditAndSync('notes');
+    }
+  });
+
+  // Botones Paso anterior / Siguiente / Ir al resumen
+  el.wizardPrevBtn?.addEventListener('click', () => {
+    const steps = getWizardSteps();
+    const idx = steps.indexOf(state.wizardStepKey);
+    if (idx > 0) goToWizardStep(steps[idx - 1], 'backward');
+  });
+
+  el.wizardNextBtn?.addEventListener('click', () => {
+    const steps = getWizardSteps();
+    const idx = steps.indexOf(state.wizardStepKey);
+    if (state.wizardStepKey === 'client') {
+      if (!validateClientStepInline()) return;
+      goToWizardStep('review', 'forward', { scrollToSummary: true, focusConfirm: true });
+      return;
+    }
+    if (idx >= 0 && idx < steps.length - 1) {
+      goToWizardStep(steps[idx + 1], 'forward', { scrollToSummary: steps[idx + 1] === 'review' });
+    }
+  });
+
+  el.wizardScrollSummaryBtn?.addEventListener('click', () => {
+    highlightSummaryTicket(true);
+    setTimeout(() => el.confirmBookingBtn?.focus({ preventScroll: true }), 300);
   });
 
   document.addEventListener('change', (event) => {
@@ -1286,17 +2247,35 @@
     el.clientNameError.textContent = '';
     showBookingAlert('');
     renderSummary();
+    renderWizardUi();
   });
   el.clientPhone.addEventListener('input', (e) => {
     state.clientPhone = e.target.value;
     el.clientPhone.classList.remove('has-error');
     el.clientPhoneError.textContent = '';
     showBookingAlert('');
+    renderSummary();
+    renderWizardUi();
   });
   el.clientReferralCode.addEventListener('input', (e) => {
     state.clientReferralCode = e.target.value.trim().toUpperCase();
+    renderSummary();
   });
-  el.clientNotes.addEventListener('input', (e) => { state.clientNotes = e.target.value; });
+  el.clientNotes.addEventListener('input', (e) => {
+    state.clientNotes = e.target.value;
+    renderSummary();
+  });
+
+  // Si el usuario presiona Enter dentro del paso de Tus Datos, avanzar al resumen
+  el.bookingForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (state.wizardStepKey === 'client') {
+      if (!validateClientStepInline()) return;
+      goToWizardStep('review', 'forward', { scrollToSummary: true, focusConfirm: true });
+      return;
+    }
+    handleBookingSubmit(e);
+  });
 
   async function handleBookingSubmit(e) {
     if (e) e.preventDefault();
@@ -1309,21 +2288,30 @@
     showBookingAlert('');
 
     const service = getSelectedService();
-    let hasError = false;
-    if (!service) { showBookingAlert('No hay un servicio seleccionado.'); hasError = true; }
-    if (!state.selectedTime) { showBookingAlert('Selecciona una hora disponible para tu cita.'); hasError = true; }
-    if (!state.clientName.trim()) {
-      el.clientName.classList.add('has-error');
-      el.clientNameError.textContent = 'Ingresa tu nombre para identificar la cita.';
-      hasError = true;
+    if (!service) {
+      showBookingAlert('Primero elige el servicio que deseas reservar.');
+      openQuickEditModal('service');
+      return;
     }
-    if (!state.clientPhone.trim() || state.clientPhone.replace(/[^\d]/g, '').length < 6) {
-      el.clientPhone.classList.add('has-error');
-      el.clientPhoneError.textContent = 'Ingresa un teléfono o WhatsApp válido.';
-      hasError = true;
+    if (state.staff.length >= 2 && !state.selectedStaffId) {
+      const staffLabel = (state.business && state.business.staffLabelSingular) || 'barbero';
+      showBookingAlert(`Elige un ${staffLabel.toLowerCase()} para continuar.`);
+      openQuickEditModal('staff');
+      return;
     }
-    if (hasError) {
-      el.bookingForm.querySelector('.has-error')?.focus();
+    if (!state.selectedDate || !isDateSelectable(state.selectedDate)) {
+      showBookingAlert('Selecciona el día para tu cita.');
+      openQuickEditModal('date');
+      return;
+    }
+    if (!state.selectedTime) {
+      showBookingAlert('Selecciona una hora disponible para tu cita.');
+      openQuickEditModal('time');
+      return;
+    }
+    if (!state.clientName.trim() || !state.clientPhone.trim() || state.clientPhone.replace(/[^\d]/g, '').length < 6) {
+      showBookingAlert('Completa tu nombre y teléfono para confirmar la cita.');
+      openQuickEditModal('client');
       return;
     }
 
@@ -1364,12 +2352,12 @@
       showSiteToast(`✓ ¡Cita reservada con éxito! Código #${booking.code}`);
       openConfirmationModal(booking);
 
-      const nextAvailable = getAvailableSlotsForDate(state.selectedDate);
-      state.selectedTime = nextAvailable[0] || '';
+      state.selectedTime = '';
       state.clientNotes = '';
       el.clientNotes.value = '';
       renderTimeSlots();
       renderSummary();
+      renderWizardUi();
       if (state.customerToken) syncCustomerSession();
     } catch (err) {
       if (err.code === 'ACTIVE_BOOKING_EXISTS' && err.data && err.data.existingBooking) {
@@ -1388,7 +2376,6 @@
     }
   }
 
-  el.bookingForm.addEventListener('submit', handleBookingSubmit);
   el.confirmBookingBtn.addEventListener('click', handleBookingSubmit);
   el.activeBookingReceiptBtn?.addEventListener('click', () => {
     if (state.activeBooking) openConfirmationModal(state.activeBooking);
@@ -1423,13 +2410,25 @@
 
   el.closeModalBtn.addEventListener('click', () => closeModalEl(el.bookingModal));
   el.modalOkBtn.addEventListener('click', () => closeModalEl(el.bookingModal));
-  [el.bookingModal, el.customerAuthModal, el.customerProfileModal].forEach((m) => {
-    m?.addEventListener('click', (e) => { if (e.target === m) closeModalEl(m); });
+  el.closeQuickEditBtn?.addEventListener('click', () => {
+    closeModalEl(el.quickEditModal);
+    state.quickEditField = null;
+  });
+  [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal].forEach((m) => {
+    m?.addEventListener('click', (e) => {
+      if (e.target === m) {
+        closeModalEl(m);
+        if (m === el.quickEditModal) state.quickEditField = null;
+      }
+    });
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    [el.bookingModal, el.customerAuthModal, el.customerProfileModal].forEach((m) => {
-      if (m?.classList.contains('is-open')) closeModalEl(m);
+    [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal].forEach((m) => {
+      if (m?.classList.contains('is-open')) {
+        closeModalEl(m);
+        if (m === el.quickEditModal) state.quickEditField = null;
+      }
     });
   });
 
@@ -1494,6 +2493,8 @@
   state.activeBooking = loadSavedActiveBooking();
   updateCustomerUi();
   renderActiveBookingState();
+  renderSummary();
+  renderWizardUi();
   loadBootstrap(false).then(() => {
     renderActiveBookingState();
     verifySavedActiveBookingWithApi();
