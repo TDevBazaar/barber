@@ -19,6 +19,8 @@ public class AppDbContext : DbContext
     public DbSet<Campaign> Campaigns => Set<Campaign>();
     public DbSet<CampaignEnrollment> CampaignEnrollments => Set<CampaignEnrollment>();
     public DbSet<CampaignBonusEvent> CampaignBonusEvents => Set<CampaignBonusEvent>();
+    public DbSet<PushVapidConfig> PushVapidConfigs => Set<PushVapidConfig>();
+    public DbSet<BookingPushSubscription> BookingPushSubscriptions => Set<BookingPushSubscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -209,6 +211,34 @@ public class AppDbContext : DbContext
             e.HasOne(x => x.StaffMember)
                 .WithMany(s => s.ScheduleBlocks)
                 .HasForeignKey(x => x.StaffMemberId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<PushVapidConfig>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.PublicKey).HasMaxLength(200).IsRequired();
+            e.Property(x => x.PrivateKey).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Subject).HasMaxLength(200).IsRequired();
+        });
+
+        modelBuilder.Entity<BookingPushSubscription>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BusinessId, x.BookingId });
+            e.HasIndex(x => x.IsActive);
+            e.Property(x => x.BookingCode).HasMaxLength(24).IsRequired();
+            e.Property(x => x.Endpoint).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.P256dh).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Auth).HasMaxLength(200).IsRequired();
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Booking)
+                .WithMany()
+                .HasForeignKey(x => x.BookingId)
                 .OnDelete(DeleteBehavior.NoAction);
         });
     }

@@ -11,6 +11,7 @@ public static class DbSeeder
     {
         await db.Database.EnsureCreatedAsync();
         await EnsureSqliteCampaignSchemaAsync(db);
+        await EnsurePushSchemaAsync(db);
 
         var hasher = new PasswordHasher<User>();
 
@@ -311,6 +312,111 @@ public static class DbSeeder
         {
             await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Bookings\" ADD COLUMN \"ReferredByCustomerId\" TEXT NULL;");
             await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_Bookings_ReferredByCustomerId\" ON \"Bookings\" (\"ReferredByCustomerId\");");
+        }
+    }
+
+    private static async Task EnsurePushSchemaAsync(AppDbContext db)
+    {
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.PushVapidConfigs', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[PushVapidConfigs] (
+                        [Id] INT NOT NULL CONSTRAINT [PK_PushVapidConfigs] PRIMARY KEY,
+                        [PublicKey] NVARCHAR(200) NOT NULL,
+                        [PrivateKey] NVARCHAR(200) NOT NULL,
+                        [Subject] NVARCHAR(200) NOT NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL
+                    );
+                END;
+
+                IF OBJECT_ID(N'dbo.BookingPushSubscriptions', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[BookingPushSubscriptions] (
+                        [Id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_BookingPushSubscriptions] PRIMARY KEY,
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL,
+                        [BookingId] UNIQUEIDENTIFIER NOT NULL,
+                        [BookingCode] NVARCHAR(24) NOT NULL,
+                        [Endpoint] NVARCHAR(1000) NOT NULL,
+                        [P256dh] NVARCHAR(200) NOT NULL,
+                        [Auth] NVARCHAR(200) NOT NULL,
+                        [IsActive] BIT NOT NULL,
+                        [Reminder24hSentAtUtc] DATETIME2 NULL,
+                        [Reminder2hSentAtUtc] DATETIME2 NULL,
+                        [Reminder30mSentAtUtc] DATETIME2 NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [FK_BookingPushSubscriptions_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_BookingPushSubscriptions_Bookings_BookingId] FOREIGN KEY ([BookingId]) REFERENCES [dbo].[Bookings] ([Id]) ON DELETE NO ACTION
+                    );
+                    CREATE INDEX [IX_BookingPushSubscriptions_BusinessId_BookingId] ON [dbo].[BookingPushSubscriptions] ([BusinessId], [BookingId]);
+                    CREATE INDEX [IX_BookingPushSubscriptions_IsActive] ON [dbo].[BookingPushSubscriptions] ([IsActive]);
+                END;
+            """);
+            return;
+        }
+
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "PushVapidConfigs" (
+                    "Id" INTEGER NOT NULL CONSTRAINT "PK_PushVapidConfigs" PRIMARY KEY,
+                    "PublicKey" TEXT NOT NULL,
+                    "PrivateKey" TEXT NOT NULL,
+                    "Subject" TEXT NOT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS "BookingPushSubscriptions" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_BookingPushSubscriptions" PRIMARY KEY,
+                    "BusinessId" TEXT NOT NULL,
+                    "BookingId" TEXT NOT NULL,
+                    "BookingCode" TEXT NOT NULL,
+                    "Endpoint" TEXT NOT NULL,
+                    "P256dh" TEXT NOT NULL,
+                    "Auth" TEXT NOT NULL,
+                    "IsActive" INTEGER NOT NULL,
+                    "Reminder24hSentAtUtc" TEXT NULL,
+                    "Reminder2hSentAtUtc" TEXT NULL,
+                    "Reminder30mSentAtUtc" TEXT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_BookingPushSubscriptions_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    CONSTRAINT "FK_BookingPushSubscriptions_Bookings_BookingId" FOREIGN KEY ("BookingId") REFERENCES "Bookings" ("Id") ON DELETE NO ACTION
+                );
+                CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_BusinessId_BookingId" ON "BookingPushSubscriptions" ("BusinessId", "BookingId");
+                CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_IsActive" ON "BookingPushSubscriptions" ("IsActive");
+            """);
+            return;
+        }
+
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "PushVapidConfigs" (
+                    "Id" INTEGER NOT NULL PRIMARY KEY,
+                    "PublicKey" VARCHAR(200) NOT NULL,
+                    "PrivateKey" VARCHAR(200) NOT NULL,
+                    "Subject" VARCHAR(200) NOT NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS "BookingPushSubscriptions" (
+                    "Id" UUID NOT NULL PRIMARY KEY,
+                    "BusinessId" UUID NOT NULL REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "BookingId" UUID NOT NULL REFERENCES "Bookings" ("Id") ON DELETE NO ACTION,
+                    "BookingCode" VARCHAR(24) NOT NULL,
+                    "Endpoint" VARCHAR(1000) NOT NULL,
+                    "P256dh" VARCHAR(200) NOT NULL,
+                    "Auth" VARCHAR(200) NOT NULL,
+                    "IsActive" BOOLEAN NOT NULL,
+                    "Reminder24hSentAtUtc" TIMESTAMPTZ NULL,
+                    "Reminder2hSentAtUtc" TIMESTAMPTZ NULL,
+                    "Reminder30mSentAtUtc" TIMESTAMPTZ NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_BusinessId_BookingId" ON "BookingPushSubscriptions" ("BusinessId", "BookingId");
+                CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_IsActive" ON "BookingPushSubscriptions" ("IsActive");
+            """);
         }
     }
 }

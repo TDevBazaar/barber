@@ -794,7 +794,7 @@
 
 .entity-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
   gap: 16px;
 }
 
@@ -1075,17 +1075,70 @@
 }
 
 @media (max-width: 768px) {
+  .admin-header {
+    height: auto;
+    padding-block: 10px;
+  }
+
+  .admin-header-inner {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .admin-header-left {
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .admin-header-actions {
+    gap: 6px;
+  }
+
+  .admin-header-actions .btn {
+    padding: 7px 11px;
+    font-size: 0.78rem;
+  }
+
+  .mode-pill {
+    display: none;
+  }
+
+  .admin-main {
+    padding-top: 20px;
+    padding-bottom: 48px;
+  }
+
+  .admin-tabs {
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    margin-bottom: 18px;
+  }
+
+  .admin-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .admin-tab {
+    padding: 10px 12px;
+    font-size: 0.84rem;
+    gap: 6px;
+  }
+
   .booking-item {
     grid-template-columns: 1fr;
-    gap: 14px;
+    gap: 12px;
+    padding: 16px;
   }
 
   .booking-when {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
+    gap: 4px 12px;
     padding-right: 0;
-    padding-bottom: 12px;
+    padding-bottom: 10px;
     border-right: 0;
     border-bottom: 1px solid var(--border-hairline);
   }
@@ -1094,32 +1147,168 @@
     justify-content: flex-start;
   }
 
+  .action-chip {
+    padding: 8px 12px;
+    min-height: 36px;
+  }
+
   .two-col,
-  .three-col {
+  .three-col,
+  .switches-grid {
     grid-template-columns: 1fr;
   }
 
-  .admin-header-actions .btn {
-    padding: 8px 12px;
-    font-size: 0.8rem;
+  .admin-card {
+    padding: 20px 16px;
   }
 
-  .mode-pill {
-    display: none;
+  .toolbar {
+    align-items: stretch;
+  }
+
+  .toolbar > .btn {
+    width: 100%;
+  }
+
+  .toolbar-input,
+  .bonus-inline-fields select,
+  .bonus-inline-fields input {
+    font-size: 16px;
+  }
+
+  .admin-toast {
+    left: 14px;
+    right: 14px;
+    bottom: 16px;
+    text-align: center;
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .kpi-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+
+  .kpi-card {
+    padding: 14px 14px;
+    gap: 4px;
+  }
+
+  .kpi-value {
+    font-size: 1.32rem;
+  }
+
+  .kpi-sub {
+    font-size: 0.72rem;
+  }
+
+  .filter-pills {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    white-space: nowrap;
+    padding: 7px 13px;
+    font-size: 0.8rem;
   }
 
   .toolbar-right {
     width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .toolbar-input {
-    flex: 1;
     min-width: 0;
+    width: 100%;
+  }
+
+  #searchBookingsInput,
+  #openManualBookingBtn {
+    grid-column: 1 / -1;
+  }
+
+  .entity-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .entity-card {
+    padding: 16px;
+  }
+
+  .block-row {
+    flex-wrap: wrap;
+  }
+
+  .bonus-inline-fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .bonus-inline-fields input,
+  .bonus-inline-fields select,
+  .bonus-inline-fields button {
+    max-width: none !important;
+    width: 100%;
+  }
+
+  .standing-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .standing-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 480px) {
+  .login-screen {
+    padding: 14px;
+  }
+
+  .login-card {
+    padding: 26px 20px;
+  }
+
+  .admin-header-inner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-header-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .admin-header-actions .btn {
+    width: 100%;
+    padding: 8px 6px;
+    font-size: 0.76rem;
+  }
+
+  .workdays-selector {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .day-toggle {
+    width: 100%;
+    height: 40px;
+    font-size: 0.74rem;
   }
 }

@@ -6,7 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description"
     content="3N1K Barber — Estudio de barbería moderna y estilo minimalista. Reserva tu cita eligiendo día y hora. Rodríguez #73, Apto. 5, entre Rabí y San Indalecio." />
-  <meta name="theme-color" content="#F6F4F0" />
+  <meta name="theme-color" content="#111111" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="3N1K Barber" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <title>3N1K Barber — Precisión &amp; Estilo Minimalista</title>
 
   <!-- Google Fonts: Plus Jakarta Sans + Instrument Serif + JetBrains Mono -->
@@ -346,6 +353,31 @@
 
             <div class="active-booking-grid" id="activeBookingDetails">
               <!-- Poblado dinámicamente -->
+            </div>
+
+            <!-- Recordatorios Push Móvil (1 día, 2h y 30 min antes) + Calendario -->
+            <div class="push-reminder-box" id="activePushBox">
+              <div class="push-reminder-copy">
+                <span class="push-reminder-eyebrow mono">RECORDATORIOS EN TU MÓVIL · 1 DÍA · 2H · 30 MIN ANTES</span>
+                <p class="push-reminder-status" id="activePushStatus">
+                  Activa las notificaciones push para que tu móvil te avise antes de tu turno.
+                </p>
+                <p class="push-reminder-hint" id="activePushHint" hidden></p>
+              </div>
+              <div class="push-reminder-controls">
+                <button type="button" class="btn btn-light btn-sm" id="activePushEnableBtn">
+                  <span>🔔 Activar avisos en el móvil</span>
+                </button>
+                <button type="button" class="btn btn-outline-light btn-sm" id="activePushTestBtn" hidden>
+                  <span>Probar aviso</span>
+                </button>
+                <button type="button" class="btn btn-outline-light btn-sm" id="activePushDisableBtn" hidden>
+                  <span>Desactivar</span>
+                </button>
+                <button type="button" class="btn btn-outline-light btn-sm" id="activeCalendarBtn">
+                  <span>📅 Guardar en Calendario</span>
+                </button>
+              </div>
             </div>
 
             <div class="active-booking-actions">
@@ -939,6 +971,25 @@
 
       <div class="modal-summary" id="modalSummaryContent">
         <!-- Poblado dinámicamente -->
+      </div>
+
+      <!-- Activación rápida de notificaciones push en el móvil (1 día, 2h, 30 min) -->
+      <div class="modal-push-box" id="modalPushBox">
+        <div class="modal-push-top">
+          <span class="modal-push-title">Recordatorios en tu móvil</span>
+          <span class="modal-push-schedule mono">1 día · 2h · 30 min antes</span>
+        </div>
+        <p class="modal-push-status" id="modalPushStatus">
+          Recibe notificaciones push automáticas para no olvidar tu cita.
+        </p>
+        <div class="modal-push-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="modalPushEnableBtn">
+            <span>🔔 Activar avisos push</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="modalCalendarBtn">
+            <span>📅 Calendario (.ics)</span>
+          </button>
+        </div>
       </div>
 
       <div class="modal-actions">

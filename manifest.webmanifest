@@ -1,0 +1,26 @@
+{
+  "name": "3N1K Barber — Reserva de Citas",
+  "short_name": "3N1K Barber",
+  "description": "Estudio minimalista de barbería en Santo Suárez. Agenda tu cita y recibe recordatorios automáticos.",
+  "start_url": "/index.html#reservar",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

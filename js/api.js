@@ -160,6 +160,27 @@ window.PlatformAPI = (() => {
   const getPublicBookingStatus = (slug, code) =>
     request(`/api/public/${encodeURIComponent(slug)}/bookings/${encodeURIComponent(code)}`);
 
+  const getPushVapidKey = (slug) =>
+    request(`/api/public/${encodeURIComponent(slug)}/push/vapid-key`);
+
+  const subscribePush = (slug, payload) =>
+    request(`/api/public/${encodeURIComponent(slug)}/push/subscribe`, {
+      method: 'POST',
+      body: payload,
+    });
+
+  const unsubscribePush = (slug, payload) =>
+    request(`/api/public/${encodeURIComponent(slug)}/push/unsubscribe`, {
+      method: 'POST',
+      body: payload,
+    });
+
+  const sendTestPush = (slug, payload) =>
+    request(`/api/public/${encodeURIComponent(slug)}/push/test`, {
+      method: 'POST',
+      body: payload,
+    });
+
   const customerRegister = (slug, payload) =>
     request(`/api/public/${encodeURIComponent(slug)}/customers/register`, {
       method: 'POST',
@@ -255,6 +276,10 @@ window.PlatformAPI = (() => {
     getPublicCampaigns,
     createPublicBooking,
     getPublicBookingStatus,
+    getPushVapidKey,
+    subscribePush,
+    unsubscribePush,
+    sendTestPush,
     customerRegister,
     customerLogin,
     customerMe,

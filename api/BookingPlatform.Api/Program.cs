@@ -33,10 +33,16 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     }
 });
 
-// 2. Servicios de dominio y autenticación JWT
+// 2. Servicios de dominio, notificaciones push (Web Push VAPID) y autenticación JWT
+builder.Services.AddHttpClient("WebPush", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<CampaignService>();
+builder.Services.AddSingleton<PushNotificationService>();
+builder.Services.AddHostedService<BookingReminderHostedService>();
 
 var jwtSecret = builder.Configuration["Jwt:SecretKey"]
     ?? throw new InvalidOperationException("Falta Jwt:SecretKey en appsettings.json.");
@@ -116,13 +122,17 @@ app.MapGet("/", () => Results.Ok(new
     status = "running",
 })).ExcludeFromDescription();
 
-app.MapGet("/api/health", () => Results.Ok(new
+app.MapGet("/api/health", (PushNotificationService push) =>
 {
-    ok = true,
-    service = "BookingPlatform.Api",
-    databaseProvider = dbProvider,
-    utcTime = DateTime.UtcNow,
-}));
+    push.TriggerDueCheckIfStale();
+    return Results.Ok(new
+    {
+        ok = true,
+        service = "BookingPlatform.Api",
+        databaseProvider = dbProvider,
+        utcTime = DateTime.UtcNow,
+    });
+});
 
 // Panel privado de SuperAdmin servido directamente por la API (no expuesto en webs clientes)
 var superAdminRoute = (app.Configuration["SuperAdminUiRoute"] ?? "/superadmin").Trim();

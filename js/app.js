@@ -11,6 +11,7 @@
   const API = window.PlatformAPI;
   const CUSTOMER_TOKEN_KEY = `bp_customer_jwt_${CONFIG.TENANT_SLUG || 'default'}`;
   const ACTIVE_BOOKING_KEY = `bp_active_booking_${CONFIG.TENANT_SLUG || 'default'}`;
+  const PUSH_SUB_KEY = `bp_push_sub_${CONFIG.TENANT_SLUG || 'default'}`;
 
   const MONTHS_ES = [
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -64,6 +65,12 @@
     quickEditField: null,
     quickViewYear: today.getFullYear(),
     quickViewMonth: today.getMonth(),
+
+    swRegistration: null,
+    pushBusy: false,
+    pushSubscribedCode: '',
+    pushEndpoint: '',
+    lastModalBooking: null,
   };
 
   const el = {
@@ -86,6 +93,17 @@
     activeBookingDetails: document.getElementById('activeBookingDetails'),
     activeBookingWaBtn: document.getElementById('activeBookingWaBtn'),
     activeBookingReceiptBtn: document.getElementById('activeBookingReceiptBtn'),
+    activePushBox: document.getElementById('activePushBox'),
+    activePushStatus: document.getElementById('activePushStatus'),
+    activePushHint: document.getElementById('activePushHint'),
+    activePushEnableBtn: document.getElementById('activePushEnableBtn'),
+    activePushTestBtn: document.getElementById('activePushTestBtn'),
+    activePushDisableBtn: document.getElementById('activePushDisableBtn'),
+    activeCalendarBtn: document.getElementById('activeCalendarBtn'),
+    modalPushBox: document.getElementById('modalPushBox'),
+    modalPushStatus: document.getElementById('modalPushStatus'),
+    modalPushEnableBtn: document.getElementById('modalPushEnableBtn'),
+    modalCalendarBtn: document.getElementById('modalCalendarBtn'),
     bookingLayout: document.getElementById('bookingLayout'),
     siteToast: document.getElementById('siteToast'),
 
@@ -535,6 +553,338 @@
     if (el.activeBookingWaBtn) {
       el.activeBookingWaBtn.href = buildBookingWhatsAppUrl(active);
     }
+
+    syncPushStatusUi();
+  }
+
+  /* =========================================================================
+     NOTIFICACIONES PUSH MÓVIL (1 DÍA, 2H Y 30 MIN ANTES) + CALENDARIO (.ICS)
+  ========================================================================= */
+  function loadSavedPushMeta() {
+    try {
+      const raw = localStorage.getItem(PUSH_SUB_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      state.pushSubscribedCode = parsed.bookingCode || '';
+      state.pushEndpoint = parsed.endpoint || '';
+    } catch {}
+  }
+
+  function savePushMeta(bookingCode, endpoint) {
+    state.pushSubscribedCode = bookingCode || '';
+    state.pushEndpoint = endpoint || '';
+    try {
+      if (bookingCode && endpoint) {
+        localStorage.setItem(PUSH_SUB_KEY, JSON.stringify({ bookingCode, endpoint }));
+      } else {
+        localStorage.removeItem(PUSH_SUB_KEY);
+      }
+    } catch {}
+  }
+
+  function isIosDevice() {
+    const ua = navigator.userAgent || '';
+    return /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function isStandalonePwa() {
+    return window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator.standalone === true;
+  }
+
+  function isPushSupported() {
+    return Boolean(window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window);
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = window.atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
+  async function registerPushServiceWorker() {
+    if (!window.isSecureContext || !('serviceWorker' in navigator)) return null;
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      state.swRegistration = reg;
+      if ('PushManager' in window && reg.pushManager) {
+        const existingSub = await reg.pushManager.getSubscription();
+        if (existingSub && state.pushSubscribedCode && existingSub.endpoint === state.pushEndpoint) {
+          syncPushStatusUi();
+        } else if (!existingSub && state.pushSubscribedCode) {
+          savePushMeta('', '');
+          syncPushStatusUi();
+        }
+      }
+      return reg;
+    } catch {
+      return null;
+    }
+  }
+
+  function isPushEnabledForBooking(booking) {
+    if (!booking || !booking.code) return false;
+    return Boolean(
+      state.pushSubscribedCode &&
+      state.pushEndpoint &&
+      state.pushSubscribedCode.toUpperCase() === String(booking.code).toUpperCase() &&
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted'
+    );
+  }
+
+  function syncPushStatusUi() {
+    const booking = state.activeBooking || state.lastModalBooking;
+    const enabled = isPushEnabledForBooking(booking);
+    const iosNeedInstall = isIosDevice() && !isStandalonePwa();
+    const denied = typeof Notification !== 'undefined' && Notification.permission === 'denied';
+    const supported = isPushSupported();
+
+    // 1. Caja en tarjeta de cita activa (#activeBookingPanel)
+    if (el.activePushBox) {
+      el.activePushBox.classList.toggle('is-enabled', enabled);
+      if (el.activePushStatus) {
+        if (enabled) {
+          el.activePushStatus.textContent = '✓ Recordatorios push activos en este móvil: te avisaremos 1 día, 2 horas y 30 minutos antes.';
+        } else if (iosNeedInstall) {
+          el.activePushStatus.textContent = 'En iPhone, instala la app en tu pantalla de inicio para recibir notificaciones push o guarda los avisos en tu Calendario.';
+        } else if (denied) {
+          el.activePushStatus.textContent = 'Las notificaciones están bloqueadas en este navegador. Habilítalas en Ajustes o usa Guardar en Calendario.';
+        } else if (!supported) {
+          el.activePushStatus.textContent = 'Este navegador no soporta Web Push directo. Usa Guardar en Calendario para tener los 3 avisos en tu móvil.';
+        } else {
+          el.activePushStatus.textContent = 'Activa las notificaciones push para que tu móvil te avise automáticamente 1 día, 2 horas y 30 min antes.';
+        }
+      }
+
+      if (el.activePushHint) {
+        if (iosNeedInstall && !enabled) {
+          el.activePushHint.hidden = false;
+          el.activePushHint.textContent = 'Cómo activar en iPhone: pulsa el botón Compartir (↑) → "Añadir a pantalla de inicio" → abre 3N1K Barber desde el ícono.';
+        } else {
+          el.activePushHint.hidden = true;
+        }
+      }
+
+      if (el.activePushEnableBtn) {
+        el.activePushEnableBtn.hidden = enabled || !supported || iosNeedInstall;
+        el.activePushEnableBtn.disabled = state.pushBusy;
+        const lbl = el.activePushEnableBtn.querySelector('span');
+        if (lbl) lbl.textContent = state.pushBusy ? 'Activando…' : '🔔 Activar avisos en el móvil';
+      }
+      if (el.activePushTestBtn) {
+        el.activePushTestBtn.hidden = !enabled;
+        el.activePushTestBtn.disabled = state.pushBusy;
+      }
+      if (el.activePushDisableBtn) {
+        el.activePushDisableBtn.hidden = !enabled;
+        el.activePushDisableBtn.disabled = state.pushBusy;
+      }
+    }
+
+    // 2. Caja rápida en el modal de confirmación (#bookingModal)
+    if (el.modalPushBox) {
+      el.modalPushBox.classList.toggle('is-enabled', enabled);
+      if (el.modalPushStatus) {
+        if (enabled) {
+          el.modalPushStatus.textContent = '✓ ¡Avisos activados! Recibirás notificaciones en tu móvil 1 día, 2h y 30 min antes.';
+        } else if (iosNeedInstall) {
+          el.modalPushStatus.textContent = 'En iPhone: añade la web a tu pantalla de inicio para push, o descarga el evento con 3 alarmas para tu Calendario.';
+        } else if (denied) {
+          el.modalPushStatus.textContent = 'Notificaciones bloqueadas en el navegador. Puedes añadir las 3 alarmas directo a tu Calendario.';
+        } else {
+          el.modalPushStatus.textContent = 'Activa las notificaciones push para recibir avisos automáticos 1 día, 2 horas y 30 min antes.';
+        }
+      }
+      if (el.modalPushEnableBtn) {
+        el.modalPushEnableBtn.hidden = !supported || iosNeedInstall;
+        el.modalPushEnableBtn.disabled = state.pushBusy || enabled;
+        const lbl = el.modalPushEnableBtn.querySelector('span');
+        if (lbl) {
+          lbl.textContent = enabled
+            ? '✓ Avisos push activos'
+            : (state.pushBusy ? 'Activando…' : '🔔 Activar avisos push');
+        }
+      }
+    }
+  }
+
+  async function enableMobilePushReminders(booking) {
+    if (!booking || !booking.code || state.pushBusy) return;
+    if (isIosDevice() && !isStandalonePwa()) {
+      showSiteToast('En iPhone: pulsa Compartir → Añadir a pantalla de inicio para activar push.');
+      syncPushStatusUi();
+      return;
+    }
+    if (!isPushSupported()) {
+      showSiteToast('Tu navegador no soporta Web Push; usa Guardar en Calendario (.ics).');
+      syncPushStatusUi();
+      return;
+    }
+
+    state.pushBusy = true;
+    syncPushStatusUi();
+
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        showSiteToast('Permiso de notificaciones denegado. Puedes usar el botón de Calendario.');
+        return;
+      }
+
+      const reg = state.swRegistration || (await registerPushServiceWorker()) || (await navigator.serviceWorker.ready);
+      if (!reg || !reg.pushManager) {
+        throw new Error('El Service Worker aún no está listo. Recarga la página e inténtalo de nuevo.');
+      }
+
+      const { publicKey } = await API.getPushVapidKey(CONFIG.TENANT_SLUG);
+      if (!publicKey) throw new Error('No se pudo obtener la clave VAPID del servidor.');
+
+      const appServerKey = urlBase64ToUint8Array(publicKey);
+      let sub = await reg.pushManager.getSubscription();
+      try {
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey,
+          });
+        }
+      } catch {
+        // Si existía una suscripción previa con otra clave, renovarla limpiamente
+        if (sub) await sub.unsubscribe().catch(() => {});
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: appServerKey,
+        });
+      }
+
+      const jsonSub = sub.toJSON();
+      const endpoint = sub.endpoint;
+      const p256dh = jsonSub && jsonSub.keys ? jsonSub.keys.p256dh : '';
+      const auth = jsonSub && jsonSub.keys ? jsonSub.keys.auth : '';
+      if (!endpoint || !p256dh || !auth) {
+        throw new Error('No se pudieron leer las credenciales de suscripción push del dispositivo.');
+      }
+
+      await API.subscribePush(CONFIG.TENANT_SLUG, {
+        bookingCode: booking.code,
+        endpoint,
+        p256dh,
+        auth,
+        sendWelcome: true,
+      });
+
+      savePushMeta(booking.code, endpoint);
+      showSiteToast('🔔 ¡Recordatorios activados! Te avisaremos 1 día, 2h y 30 min antes.');
+    } catch (err) {
+      showSiteToast(err.message || 'No se pudieron activar las notificaciones push.');
+    } finally {
+      state.pushBusy = false;
+      syncPushStatusUi();
+    }
+  }
+
+  async function sendTestPushReminder(booking) {
+    if (!booking || !booking.code || !state.pushEndpoint || state.pushBusy) return;
+    state.pushBusy = true;
+    syncPushStatusUi();
+    try {
+      await API.sendTestPush(CONFIG.TENANT_SLUG, {
+        bookingCode: booking.code,
+        endpoint: state.pushEndpoint,
+      });
+      showSiteToast('✓ Notificación de prueba enviada a tu móvil.');
+    } catch (err) {
+      showSiteToast(err.message || 'No se pudo enviar el aviso de prueba.');
+    } finally {
+      state.pushBusy = false;
+      syncPushStatusUi();
+    }
+  }
+
+  async function disableMobilePushReminders(booking) {
+    if (!booking || !booking.code || state.pushBusy) return;
+    state.pushBusy = true;
+    syncPushStatusUi();
+    try {
+      if (state.pushEndpoint) {
+        await API.unsubscribePush(CONFIG.TENANT_SLUG, {
+          bookingCode: booking.code,
+          endpoint: state.pushEndpoint,
+        }).catch(() => {});
+      }
+      savePushMeta('', '');
+      showSiteToast('Recordatorios push desactivados en este dispositivo.');
+    } finally {
+      state.pushBusy = false;
+      syncPushStatusUi();
+    }
+  }
+
+  function downloadBookingCalendarIcs(booking) {
+    if (!booking || !booking.date || !booking.startTime) return;
+    const bizName = (state.business && state.business.name) || '3N1K Barber';
+    const fullAddress = state.business
+      ? [state.business.address, state.business.addressDetails].filter(Boolean).join(', ')
+      : 'Rodríguez #73, Apartamento 5, Santo Suárez';
+
+    const [y, m, d] = booking.date.split('-').map(Number);
+    const [hh, mm] = booking.startTime.split(':').map(Number);
+    const startDt = new Date(y, m - 1, d, hh, mm, 0);
+    const duration = Number(booking.durationMinutes) || 45;
+    const endDt = new Date(startDt.getTime() + duration * 60000);
+
+    const fmtLocal = (dt) =>
+      `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}T${String(dt.getHours()).padStart(2, '0')}${String(dt.getMinutes()).padStart(2, '0')}00`;
+    const fmtUtc = (dt) =>
+      `${dt.getUTCFullYear()}${String(dt.getUTCMonth() + 1).padStart(2, '0')}${String(dt.getUTCDate()).padStart(2, '0')}T${String(dt.getUTCHours()).padStart(2, '0')}${String(dt.getUTCMinutes()).padStart(2, '0')}${String(dt.getUTCSeconds()).padStart(2, '0')}Z`;
+    const escIcs = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+
+    const icsLines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//3N1K Barber//Booking Reminder//ES',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'BEGIN:VEVENT',
+      `UID:${booking.code}@3n1kbarber`,
+      `DTSTAMP:${fmtUtc(new Date())}`,
+      `DTSTART:${fmtLocal(startDt)}`,
+      `DTEND:${fmtLocal(endDt)}`,
+      `SUMMARY:${escIcs(`Cita ${bizName}: ${booking.serviceName}`)}`,
+      `LOCATION:${escIcs(fullAddress)}`,
+      `DESCRIPTION:${escIcs(`Código: #${booking.code} · Servicio: ${booking.serviceName}`)}`,
+      'BEGIN:VALARM',
+      'TRIGGER:-P1D',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escIcs(`Recordatorio: mañana tienes cita en ${bizName} (#${booking.code})`)}`,
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'TRIGGER:-PT2H',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escIcs(`Tu cita en ${bizName} es en 2 horas (#${booking.code})`)}`,
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'TRIGGER:-PT30M',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${escIcs(`Tu cita en ${bizName} es en 30 minutos (#${booking.code})`)}`,
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const blob = new Blob([icsLines], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `cita-${booking.code}.ics`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showSiteToast('📅 Calendario descargado con alarmas 1 día, 2h y 30 min antes.');
   }
 
   function applyCustomerAutofill() {
@@ -2381,7 +2731,29 @@
     if (state.activeBooking) openConfirmationModal(state.activeBooking);
   });
 
+  el.activePushEnableBtn?.addEventListener('click', () => {
+    if (state.activeBooking) enableMobilePushReminders(state.activeBooking);
+  });
+  el.activePushTestBtn?.addEventListener('click', () => {
+    if (state.activeBooking) sendTestPushReminder(state.activeBooking);
+  });
+  el.activePushDisableBtn?.addEventListener('click', () => {
+    if (state.activeBooking) disableMobilePushReminders(state.activeBooking);
+  });
+  el.activeCalendarBtn?.addEventListener('click', () => {
+    if (state.activeBooking) downloadBookingCalendarIcs(state.activeBooking);
+  });
+  el.modalPushEnableBtn?.addEventListener('click', () => {
+    const b = state.lastModalBooking || state.activeBooking;
+    if (b) enableMobilePushReminders(b);
+  });
+  el.modalCalendarBtn?.addEventListener('click', () => {
+    const b = state.lastModalBooking || state.activeBooking;
+    if (b) downloadBookingCalendarIcs(b);
+  });
+
   function openConfirmationModal(booking) {
+    state.lastModalBooking = booking;
     const datePretty = formatDateDisplay(API.parseIsoDate(booking.date));
     const timePretty = API.formatTime12h(booking.startTime);
     const staffLabel = (state.business && state.business.staffLabelSingular) || 'Barbero';
@@ -2405,6 +2777,7 @@
     `).join('');
 
     if (el.modalWhatsappBtn) el.modalWhatsappBtn.href = buildBookingWhatsAppUrl(booking);
+    syncPushStatusUi();
     openModalEl(el.bookingModal);
   }
 
@@ -2490,6 +2863,8 @@
     el.clientReferralCode.value = state.clientReferralCode;
   }
 
+  loadSavedPushMeta();
+  registerPushServiceWorker();
   state.activeBooking = loadSavedActiveBooking();
   updateCustomerUi();
   renderActiveBookingState();

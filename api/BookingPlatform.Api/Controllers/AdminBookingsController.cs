@@ -99,6 +99,13 @@ public class AdminBookingsController : ControllerBase
         if (booking is null) return NotFound(new { error = "Cita no encontrada." });
 
         booking.Status = nextStatus;
+        if (nextStatus == BookingStatuses.Cancelled || nextStatus == BookingStatuses.Completed)
+        {
+            var subs = await _db.BookingPushSubscriptions
+                .Where(s => s.BookingId == booking.Id && s.IsActive)
+                .ToListAsync();
+            foreach (var s in subs) s.IsActive = false;
+        }
         await _db.SaveChangesAsync();
 
         return Ok(ScheduleHelpers.ToBookingDto(booking));
@@ -112,6 +119,9 @@ public class AdminBookingsController : ControllerBase
 
         var booking = await _db.Bookings.FirstOrDefaultAsync(b => b.Id == id && b.BusinessId == businessId.Value);
         if (booking is null) return NotFound(new { error = "Cita no encontrada." });
+
+        var subs = await _db.BookingPushSubscriptions.Where(s => s.BookingId == booking.Id).ToListAsync();
+        if (subs.Count > 0) _db.BookingPushSubscriptions.RemoveRange(subs);
 
         _db.Bookings.Remove(booking);
         await _db.SaveChangesAsync();
