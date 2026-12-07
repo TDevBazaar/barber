@@ -29,6 +29,14 @@
     blocks: [],
     campaigns: [],
     customers: [],
+    couponsOverview: null,
+    walletsSearch: '',
+    movementsFilter: 'all',
+    qrStream: null,
+    qrRafId: null,
+    qrScanning: false,
+    qrPendingToken: '',
+    qrPendingIsCamera: true,
     activeStandingsCampaignId: null,
     activeTab: 'citas',
     activeFilter: 'today',
@@ -62,7 +70,57 @@
     tabStaffLabel: document.getElementById('tabStaffLabel'),
     tabStaffCount: document.getElementById('tabStaffCount'),
     tabCampaignsCount: document.getElementById('tabCampaignsCount'),
+    tabCouponsCount: document.getElementById('tabCouponsCount'),
+    tabCouponsAlertDot: document.getElementById('tabCouponsAlertDot'),
     tabBlocksCount: document.getElementById('tabBlocksCount'),
+
+    globalCouponAlertsBanner: document.getElementById('globalCouponAlertsBanner'),
+    globalAlertsTitle: document.getElementById('globalAlertsTitle'),
+    globalAlertsSubtitle: document.getElementById('globalAlertsSubtitle'),
+    goToCouponAlertsBtn: document.getElementById('goToCouponAlertsBtn'),
+
+    openQrScannerBtn: document.getElementById('openQrScannerBtn'),
+    openIssueCouponBtn: document.getElementById('openIssueCouponBtn'),
+    couponAlertsCard: document.getElementById('couponAlertsCard'),
+    couponAlertsCountLabel: document.getElementById('couponAlertsCountLabel'),
+    couponAlertsList: document.getElementById('couponAlertsList'),
+    ackAllAlertsBtn: document.getElementById('ackAllAlertsBtn'),
+    couponSettingsForm: document.getElementById('couponSettingsForm'),
+    cpnReferralEnabled: document.getElementById('cpnReferralEnabled'),
+    cpnReferrerPct: document.getElementById('cpnReferrerPct'),
+    cpnReferredPct: document.getElementById('cpnReferredPct'),
+    cpnValidityDays: document.getElementById('cpnValidityDays'),
+    saveCouponSettingsBtn: document.getElementById('saveCouponSettingsBtn'),
+    cpnStatActive: document.getElementById('cpnStatActive'),
+    cpnStatRedeemed: document.getElementById('cpnStatRedeemed'),
+    cpnStatAlerts: document.getElementById('cpnStatAlerts'),
+    searchWalletsInput: document.getElementById('searchWalletsInput'),
+    couponWalletsList: document.getElementById('couponWalletsList'),
+    movementsFilterPills: document.getElementById('movementsFilterPills'),
+    couponMovementsList: document.getElementById('couponMovementsList'),
+    settingsCouponsSummary: document.getElementById('settingsCouponsSummary'),
+    settingsOpenCouponsBtn: document.getElementById('settingsOpenCouponsBtn'),
+    settingsOpenQrBtn: document.getElementById('settingsOpenQrBtn'),
+
+    qrScannerModal: document.getElementById('qrScannerModal'),
+    qrCameraBox: document.getElementById('qrCameraBox'),
+    qrVideo: document.getElementById('qrVideo'),
+    qrCanvas: document.getElementById('qrCanvas'),
+    qrCameraStatus: document.getElementById('qrCameraStatus'),
+    manualQrForm: document.getElementById('manualQrForm'),
+    manualQrInput: document.getElementById('manualQrInput'),
+    verifyManualQrBtn: document.getElementById('verifyManualQrBtn'),
+    qrScanResultBox: document.getElementById('qrScanResultBox'),
+
+    issueCouponModal: document.getElementById('issueCouponModal'),
+    issueCouponForm: document.getElementById('issueCouponForm'),
+    issueCouponCustomer: document.getElementById('issueCouponCustomer'),
+    issueCouponTitle: document.getElementById('issueCouponTitle'),
+    issueCouponPct: document.getElementById('issueCouponPct'),
+    issueCouponDays: document.getElementById('issueCouponDays'),
+    issueCouponDesc: document.getElementById('issueCouponDesc'),
+    issueCouponError: document.getElementById('issueCouponError'),
+    issueCouponSubmitBtn: document.getElementById('issueCouponSubmitBtn'),
 
     adminCampaignsList: document.getElementById('adminCampaignsList'),
     openNewCampaignBtn: document.getElementById('openNewCampaignBtn'),
@@ -241,6 +299,7 @@
   function closeModal(id) {
     const m = document.getElementById(id);
     if (!m) return;
+    if (id === 'qrScannerModal') stopQrCamera();
     m.classList.remove('is-open');
     m.setAttribute('aria-hidden', 'true');
   }
@@ -272,7 +331,7 @@
     el.loginView.hidden = true;
     el.dashboardView.hidden = false;
 
-    const [bizRes, services, staff, bookings, blocks, campaigns, customers] = await Promise.all([
+    const [bizRes, services, staff, bookings, blocks, campaigns, customers, couponsOverview] = await Promise.all([
       API.getBusiness(state.token),
       API.getServices(state.token),
       API.getStaff(state.token),
@@ -280,6 +339,7 @@
       API.getBlocks(state.token),
       API.getCampaigns(state.token),
       API.getAdminCustomers(state.token),
+      API.getAdminCouponsOverview(state.token).catch(() => null),
     ]);
 
     state.business = bizRes.business;
@@ -289,6 +349,7 @@
     state.blocks = blocks || [];
     state.campaigns = campaigns || [];
     state.customers = customers || [];
+    state.couponsOverview = couponsOverview;
 
     el.headerBusinessName.textContent = state.business.name;
     el.activeTenantText.textContent = 'Sincronizado';
@@ -310,6 +371,7 @@
     renderServices();
     renderStaff();
     renderCampaigns();
+    renderCouponsOverview();
     renderBlocks();
     populateSelectors();
   }
@@ -1329,6 +1391,578 @@
       showToast(err.message || 'No se pudo guardar');
     } finally {
       setLoading(el.saveSettingsBtn, false, 'Guardando…', 'Guardar cambios');
+    }
+  });
+
+  /* =========================================================================
+     ALMACÉN DE CUPONES, ESCÁNER QR CON CÁMARA Y AUDITORÍA DE ALERTAS
+  ========================================================================= */
+  const COUPON_STATUS_LABELS = {
+    active: 'Activo',
+    redeemed: 'Consumido',
+    revoked: 'Anulado',
+    expired: 'Vencido',
+  };
+
+  const MOVEMENT_LABELS = {
+    issued_referral_inviter: 'Emitido · Invitador',
+    issued_referral_invited: 'Emitido · Referido',
+    issued_manual: 'Emitido · Admin',
+    redeemed_qr: 'Canjeado · QR',
+    redeemed_manual: 'Canjeado · Código',
+    revoked: 'Anulado',
+    scan_rejected_used: 'Rechazado · Ya usado',
+    scan_rejected_invalid: 'Rechazado · QR inválido',
+    scan_rejected_expired: 'Rechazado · Vencido/Anulado',
+    referral_blocked_suspicious: 'Bloqueado · Sospechoso',
+    settings_updated: 'Ajuste de %',
+  };
+
+  function formatDateTimeEs(isoUtc) {
+    if (!isoUtc) return '—';
+    const d = new Date(isoUtc);
+    if (Number.isNaN(d.getTime())) return isoUtc;
+    return d.toLocaleString('es-ES', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  async function refreshCouponsOverview() {
+    if (!state.token) return;
+    try {
+      state.couponsOverview = await API.getAdminCouponsOverview(state.token);
+      renderCouponsOverview();
+    } catch (err) {
+      showToast(err.message || 'No se pudo actualizar el almacén de cupones.');
+    }
+  }
+
+  function renderCouponsOverview() {
+    const ov = state.couponsOverview;
+    if (!ov) return;
+
+    const settings = ov.settings || {};
+    const alertsCount = Number(ov.unacknowledgedAlertsCount) || 0;
+
+    if (el.tabCouponsCount) el.tabCouponsCount.textContent = String(ov.totalActiveCoupons || 0);
+    if (el.tabCouponsAlertDot) el.tabCouponsAlertDot.hidden = alertsCount === 0;
+
+    // Banner global de movimientos extraños
+    if (el.globalCouponAlertsBanner) {
+      el.globalCouponAlertsBanner.hidden = alertsCount === 0;
+      if (alertsCount > 0) {
+        el.globalAlertsTitle.textContent = `⚠ ${alertsCount} ${alertsCount === 1 ? 'movimiento extraño detectado' : 'movimientos extraños detectados'} en cupones`;
+        const first = (ov.activeAlerts || [])[0];
+        el.globalAlertsSubtitle.textContent = first && first.anomalyReason
+          ? first.anomalyReason
+          : 'Revisa los intentos sospechosos registrados en la auditoría de cupones.';
+      }
+    }
+
+    // Ajustes de % de cupones
+    if (el.cpnReferralEnabled) el.cpnReferralEnabled.checked = Boolean(settings.referralCouponsEnabled);
+    if (el.cpnReferrerPct) el.cpnReferrerPct.value = String(settings.referrerDiscountPercent ?? 15);
+    if (el.cpnReferredPct) el.cpnReferredPct.value = String(settings.referredDiscountPercent ?? 15);
+    if (el.cpnValidityDays) el.cpnValidityDays.value = String(settings.defaultValidityDays ?? 60);
+
+    // Mini estadísticas
+    if (el.cpnStatActive) el.cpnStatActive.textContent = String(ov.totalActiveCoupons || 0);
+    if (el.cpnStatRedeemed) el.cpnStatRedeemed.textContent = String(ov.totalRedeemedCoupons || 0);
+    if (el.cpnStatAlerts) el.cpnStatAlerts.textContent = String(alertsCount);
+
+    // Resumen en pestaña Negocio y Horarios (Ajustes)
+    if (el.settingsCouponsSummary) {
+      const refText = settings.referralCouponsEnabled
+        ? `Referidos activos: ${settings.referrerDiscountPercent}% para quien invita y ${settings.referredDiscountPercent}% para el invitado.`
+        : 'Cupones automáticos por referido pausados.';
+      el.settingsCouponsSummary.textContent = `${refText} Actualmente hay ${ov.totalActiveCoupons || 0} cupón(es) activos en las bolsas de clientes${alertsCount > 0 ? ` y ${alertsCount} alerta(s) sin revisar.` : '.'}`;
+    }
+
+    renderCouponAlerts(ov.activeAlerts || []);
+    renderCouponWallets(ov.wallets || []);
+    renderCouponMovements(ov.recentMovements || []);
+  }
+
+  function renderMovementRowHtml(m, showAckBtn = false) {
+    const label = MOVEMENT_LABELS[m.movementType] || m.movementType;
+    const isCritical = m.severity === 'critical';
+    const isSuspicious = Boolean(m.isSuspicious);
+    const rowCls = ['movement-row'];
+    if (isCritical) rowCls.push('is-critical');
+    else if (isSuspicious) rowCls.push('is-suspicious');
+
+    const pillCls = isSuspicious
+      ? 'mini-pill mini-pill-danger'
+      : (m.movementType.startsWith('redeemed') ? 'mini-pill mini-pill-green' : 'mini-pill mini-pill-accent');
+
+    return `
+      <div class="${rowCls.join(' ')}">
+        <div class="movement-main">
+          <div class="movement-badges">
+            <span class="${pillCls}">${escapeHtml(label)}</span>
+            ${isSuspicious ? `<span class="mini-pill mini-pill-danger">${isCritical ? '⚠ CRÍTICO' : '⚠ EXTRAÑO'}</span>` : ''}
+            ${m.couponCode ? `<span class="mini-pill">${escapeHtml(m.couponCode)}</span>` : ''}
+            ${m.discountValue != null ? `<span class="mini-pill">${Number(m.discountValue)}% OFF</span>` : ''}
+          </div>
+          <div class="movement-details">${escapeHtml(m.details)}</div>
+          ${m.anomalyReason ? `<div class="movement-anomaly-note">Motivo alerta: ${escapeHtml(m.anomalyReason)}</div>` : ''}
+          <div class="movement-meta mono">
+            ${escapeHtml(formatDateTimeEs(m.createdAtUtc))} · Cliente: ${escapeHtml(m.customerName || '—')} · Actor: ${escapeHtml(m.actorName || m.actorType)}${m.ipAddress ? ` · IP: ${escapeHtml(m.ipAddress)}` : ''}
+          </div>
+        </div>
+        ${showAckBtn && !m.acknowledgedAtUtc
+          ? `<button type="button" class="action-chip" data-ack-alert="${m.id}">✓ Revisada</button>`
+          : (isSuspicious && m.acknowledgedAtUtc ? '<span class="mini-pill">Revisada ✓</span>' : '')}
+      </div>
+    `;
+  }
+
+  function renderCouponAlerts(alerts) {
+    if (!el.couponAlertsCard || !el.couponAlertsList) return;
+    el.couponAlertsCard.hidden = alerts.length === 0;
+    if (el.couponAlertsCountLabel) el.couponAlertsCountLabel.textContent = String(alerts.length);
+    if (alerts.length === 0) return;
+
+    el.couponAlertsList.innerHTML = alerts.map((m) => renderMovementRowHtml(m, true)).join('');
+  }
+
+  function renderCouponWallets(wallets) {
+    if (!el.couponWalletsList) return;
+    const q = (state.walletsSearch || '').trim().toLowerCase();
+
+    const filtered = wallets.filter((w) => {
+      if (!q) return true;
+      const couponMatch = (w.coupons || []).some((c) =>
+        `${c.code} ${c.title}`.toLowerCase().includes(q)
+      );
+      const acctMatch = `${w.fullName} ${w.email} ${w.phone} ${w.referralCode}`.toLowerCase().includes(q);
+      return acctMatch || couponMatch;
+    });
+
+    if (filtered.length === 0) {
+      el.couponWalletsList.innerHTML = '<div class="empty-state">No hay cuentas de clientes registradas que coincidan.</div>';
+      return;
+    }
+
+    el.couponWalletsList.innerHTML = filtered.map((w) => {
+      const coupons = w.coupons || [];
+      const couponsHtml = coupons.length === 0
+        ? '<p class="entity-desc" style="margin:0;">Sin cupones en su bolsa todavía.</p>'
+        : `<div class="wallet-coupons-grid">
+            ${coupons.map((c) => {
+              const isActive = c.status === 'active';
+              const statusCls = isActive
+                ? 'mini-pill mini-pill-green'
+                : (c.status === 'redeemed' ? 'mini-pill' : 'mini-pill mini-pill-danger');
+              const expTxt = c.expiresAtUtc ? `Vence ${formatDateTimeEs(c.expiresAtUtc)}` : 'Sin vencimiento';
+              return `
+                <div class="admin-coupon-pill-card ${isActive ? '' : 'is-inactive'}">
+                  <div class="admin-coupon-top">
+                    <span class="admin-coupon-pct">${Number(c.discountValue)}% OFF</span>
+                    <span class="${statusCls}">${escapeHtml(COUPON_STATUS_LABELS[c.status] || c.status)}</span>
+                  </div>
+                  <p class="admin-coupon-title">${escapeHtml(c.title)}</p>
+                  <div class="admin-coupon-sub mono">${escapeHtml(c.code)}</div>
+                  <div class="admin-coupon-sub">${isActive ? escapeHtml(expTxt) : (c.redeemedAtUtc ? `Canjeado: ${escapeHtml(formatDateTimeEs(c.redeemedAtUtc))}` : 'Inactivo')}</div>
+                  ${isActive ? `
+                    <div class="admin-coupon-actions">
+                      <button type="button" class="action-chip action-chip-primary" data-redeem-coupon-code="${escapeHtml(c.code)}">✓ Consumir</button>
+                      <button type="button" class="action-chip action-chip-danger" data-revoke-coupon="${c.id}">Anular</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>`;
+
+      return `
+        <article class="wallet-account-card">
+          <div class="wallet-account-head">
+            <div class="wallet-account-info">
+              <strong>${escapeHtml(w.fullName)}</strong>
+              <span>${escapeHtml(w.email)} · ${escapeHtml(w.phone)} · Ref: <strong class="mono">${escapeHtml(w.referralCode)}</strong></span>
+            </div>
+            <div class="wallet-account-meta">
+              <span class="mini-pill mini-pill-green">${w.activeCouponsCount} activos</span>
+              <span class="mini-pill">${w.redeemedCouponsCount} usados</span>
+              <button type="button" class="action-chip" data-issue-for-customer="${w.customerId}">+ Dar cupón</button>
+            </div>
+          </div>
+          ${couponsHtml}
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderCouponMovements(movements) {
+    if (!el.couponMovementsList) return;
+    const f = state.movementsFilter || 'all';
+    const filtered = movements.filter((m) => {
+      if (f === 'suspicious') return Boolean(m.isSuspicious);
+      if (f === 'issued') return m.movementType.startsWith('issued_');
+      if (f === 'redeemed') return m.movementType.startsWith('redeemed_');
+      if (f === 'rejected') return m.movementType.startsWith('scan_rejected_') || m.movementType === 'revoked' || m.movementType === 'referral_blocked_suspicious';
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      el.couponMovementsList.innerHTML = '<div class="empty-state">No hay movimientos de cupones para este filtro.</div>';
+      return;
+    }
+
+    el.couponMovementsList.innerHTML = filtered.map((m) => renderMovementRowHtml(m, Boolean(m.isSuspicious && !m.acknowledgedAtUtc))).join('');
+  }
+
+  // ---- Escáner QR con cámara (jsQR) + verificación y consumo atómico ----
+  function stopQrCamera() {
+    state.qrScanning = false;
+    if (state.qrRafId) {
+      cancelAnimationFrame(state.qrRafId);
+      state.qrRafId = null;
+    }
+    if (state.qrStream) {
+      state.qrStream.getTracks().forEach((t) => t.stop());
+      state.qrStream = null;
+    }
+    if (el.qrVideo) el.qrVideo.srcObject = null;
+  }
+
+  async function startQrCamera() {
+    stopQrCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'Cámara no disponible en este navegador. Usa el código manual abajo.';
+      return;
+    }
+    if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'Solicitando acceso a la cámara…';
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      state.qrStream = stream;
+      el.qrVideo.srcObject = stream;
+      await el.qrVideo.play();
+      state.qrScanning = true;
+      if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'Apunta la cámara al QR del cupón…';
+      state.qrRafId = requestAnimationFrame(scanQrFrame);
+    } catch {
+      if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'No se pudo abrir la cámara (permiso denegado). Ingresa el código manual abajo.';
+    }
+  }
+
+  function scanQrFrame() {
+    if (!state.qrScanning || !el.qrVideo || !el.qrCanvas) return;
+    if (el.qrVideo.readyState === el.qrVideo.HAVE_ENOUGH_DATA && typeof window.jsQR === 'function') {
+      const w = el.qrVideo.videoWidth;
+      const h = el.qrVideo.videoHeight;
+      if (w > 0 && h > 0) {
+        el.qrCanvas.width = w;
+        el.qrCanvas.height = h;
+        const ctx = el.qrCanvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(el.qrVideo, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const hit = window.jsQR(imgData.data, w, h, { inversionAttempts: 'dontInvert' });
+        if (hit && hit.data) {
+          state.qrScanning = false;
+          if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'QR detectado. Verificando autenticidad…';
+          verifyScannedQr(hit.data, true);
+          return;
+        }
+      }
+    }
+    state.qrRafId = requestAnimationFrame(scanQrFrame);
+  }
+
+  function openQrScanner() {
+    state.qrPendingToken = '';
+    if (el.manualQrInput) el.manualQrInput.value = '';
+    if (el.qrScanResultBox) {
+      el.qrScanResultBox.hidden = true;
+      el.qrScanResultBox.innerHTML = '';
+      el.qrScanResultBox.classList.remove('is-valid', 'is-invalid');
+    }
+    openModal('qrScannerModal');
+    startQrCamera();
+  }
+
+  async function verifyScannedQr(rawToken, isCameraScan) {
+    const clean = (rawToken || '').trim();
+    if (!clean) return;
+    state.qrPendingToken = clean;
+    state.qrPendingIsCamera = isCameraScan;
+
+    if (el.qrScanResultBox) {
+      el.qrScanResultBox.hidden = false;
+      el.qrScanResultBox.classList.remove('is-valid', 'is-invalid');
+      el.qrScanResultBox.innerHTML = '<span class="mono">Verificando firma y estado del cupón…</span>';
+    }
+
+    try {
+      const res = await API.verifyCouponQr(state.token, clean, isCameraScan);
+      if (res.valid) {
+        el.qrScanResultBox.classList.add('is-valid');
+        el.qrScanResultBox.innerHTML = `
+          <div>
+            <span class="mini-pill mini-pill-green">✓ CUPÓN AUTÉNTICO Y ACTIVO</span>
+            <h4 style="margin:8px 0 4px; font-size:1.05rem;">${Number(res.discountValue)}% OFF · ${escapeHtml(res.title || 'Cupón')}</h4>
+            <p style="margin:0; font-size:0.86rem; color:var(--ink-secondary);">
+              Cliente: <strong>${escapeHtml(res.customerName || '—')}</strong>${res.customerPhone ? ` (${escapeHtml(res.customerPhone)})` : ''} · Código: <span class="mono">${escapeHtml(res.code)}</span>
+            </p>
+          </div>
+          <div class="qr-scan-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-confirm-redeem-qr="1">✓ Confirmar y eliminar cupón</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-rescan-qr="1">Escanear otro</button>
+          </div>
+        `;
+      } else {
+        el.qrScanResultBox.classList.add('is-invalid');
+        el.qrScanResultBox.innerHTML = `
+          <div>
+            <span class="mini-pill mini-pill-danger">⚠ RECHAZADO · MOVIMIENTO EXTRAÑO REGISTRADO</span>
+            <h4 style="margin:8px 0 4px; font-size:1rem; color:#9A3B30;">${escapeHtml(res.message || 'Cupón no válido')}</h4>
+            ${res.customerName ? `<p style="margin:0; font-size:0.84rem;">Cuenta: <strong>${escapeHtml(res.customerName)}</strong> · Código: <span class="mono">${escapeHtml(res.code || '')}</span></p>` : ''}
+          </div>
+          <div class="qr-scan-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-rescan-qr="1">Volver a escanear</button>
+          </div>
+        `;
+        await refreshCouponsOverview();
+      }
+    } catch (err) {
+      el.qrScanResultBox.classList.add('is-invalid');
+      el.qrScanResultBox.innerHTML = `
+        <strong style="color:#9A3B30;">${escapeHtml(err.message || 'No se pudo verificar el cupón.')}</strong>
+        <div class="qr-scan-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-rescan-qr="1">Reintentar</button>
+        </div>
+      `;
+    }
+  }
+
+  async function confirmRedeemScannedQr() {
+    if (!state.qrPendingToken) return;
+    try {
+      const res = await API.redeemCouponQr(state.token, state.qrPendingToken, state.qrPendingIsCamera);
+      if (res.valid) {
+        el.qrScanResultBox.classList.remove('is-invalid');
+        el.qrScanResultBox.classList.add('is-valid');
+        el.qrScanResultBox.innerHTML = `
+          <div>
+            <span class="mini-pill mini-pill-green">✓ CONSUMIDO Y ELIMINADO DE LA BOLSA</span>
+            <h4 style="margin:8px 0 4px; font-size:1.05rem;">${escapeHtml(res.message)}</h4>
+            ${res.isSuspicious && res.anomalyReason ? `<p class="movement-anomaly-note" style="margin:6px 0 0;">⚠ Aviso: ${escapeHtml(res.anomalyReason)}</p>` : ''}
+          </div>
+          <div class="qr-scan-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-rescan-qr="1">Escanear otro cupón</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-modal="qrScannerModal">Cerrar</button>
+          </div>
+        `;
+        showToast(`Cupón #${res.code} consumido (${Number(res.discountValue)}% OFF)`);
+        await refreshCouponsOverview();
+      } else {
+        el.qrScanResultBox.classList.remove('is-valid');
+        el.qrScanResultBox.classList.add('is-invalid');
+        el.qrScanResultBox.innerHTML = `
+          <span class="mini-pill mini-pill-danger">⚠ NO SE PUDO CONSUMIR</span>
+          <strong style="color:#9A3B30;">${escapeHtml(res.message || 'Cupón inválido o ya usado.')}</strong>
+          <div class="qr-scan-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-rescan-qr="1">Volver a escanear</button>
+          </div>
+        `;
+        await refreshCouponsOverview();
+      }
+    } catch (err) {
+      showToast(err.message || 'Error al consumir el cupón.');
+    }
+  }
+
+  function openIssueCouponModal(preselectedCustomerId = '') {
+    const wallets = (state.couponsOverview && state.couponsOverview.wallets) || [];
+    const list = wallets.length > 0
+      ? wallets.map((w) => ({ id: w.customerId, fullName: w.fullName, email: w.email }))
+      : state.customers;
+
+    if (!list || list.length === 0) {
+      showToast('Aún no hay cuentas de clientes registradas para emitir cupones.');
+      return;
+    }
+
+    el.issueCouponCustomer.innerHTML = list.map((c) => `
+      <option value="${c.id}" ${c.id === preselectedCustomerId ? 'selected' : ''}>
+        ${escapeHtml(c.fullName)} (${escapeHtml(c.email)})
+      </option>
+    `).join('');
+
+    const defaultPct = (state.couponsOverview && state.couponsOverview.settings && state.couponsOverview.settings.referrerDiscountPercent) || 15;
+    const defaultDays = (state.couponsOverview && state.couponsOverview.settings && state.couponsOverview.settings.defaultValidityDays) ?? 60;
+    el.issueCouponTitle.value = `Cupón ${defaultPct}% de descuento`;
+    el.issueCouponPct.value = String(defaultPct);
+    el.issueCouponDays.value = String(defaultDays);
+    el.issueCouponDesc.value = '';
+    el.issueCouponError.textContent = '';
+    openModal('issueCouponModal');
+  }
+
+  // ---- Listeners del módulo de Cupones ----
+  el.goToCouponAlertsBtn?.addEventListener('click', () => {
+    switchTab('cupones');
+    el.couponAlertsCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  el.settingsOpenCouponsBtn?.addEventListener('click', () => switchTab('cupones'));
+  el.settingsOpenQrBtn?.addEventListener('click', openQrScanner);
+  el.openQrScannerBtn?.addEventListener('click', openQrScanner);
+  el.openIssueCouponBtn?.addEventListener('click', () => openIssueCouponModal(''));
+
+  el.searchWalletsInput?.addEventListener('input', (e) => {
+    state.walletsSearch = e.target.value;
+    if (state.couponsOverview) renderCouponWallets(state.couponsOverview.wallets || []);
+  });
+
+  el.movementsFilterPills?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-mov-filter]');
+    if (!btn) return;
+    state.movementsFilter = btn.getAttribute('data-mov-filter');
+    el.movementsFilterPills.querySelectorAll('[data-mov-filter]').forEach((p) => {
+      p.classList.toggle('is-active', p === btn);
+    });
+    if (state.couponsOverview) renderCouponMovements(state.couponsOverview.recentMovements || []);
+  });
+
+  el.couponSettingsForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    setLoading(el.saveCouponSettingsBtn, true, 'Guardando…', 'Guardar ajustes de cupones');
+    try {
+      await API.updateCouponSettings(state.token, {
+        referralCouponsEnabled: el.cpnReferralEnabled.checked,
+        referrerDiscountPercent: parseInt(el.cpnReferrerPct.value, 10) || 15,
+        referredDiscountPercent: parseInt(el.cpnReferredPct.value, 10) || 15,
+        defaultValidityDays: Math.max(0, parseInt(el.cpnValidityDays.value, 10) || 0),
+      });
+      await refreshCouponsOverview();
+      showToast('Ajustes de cupones actualizados');
+    } catch (err) {
+      showToast(err.message || 'No se pudieron guardar los ajustes de cupones.');
+    } finally {
+      setLoading(el.saveCouponSettingsBtn, false, 'Guardando…', 'Guardar ajustes de cupones');
+    }
+  });
+
+  el.issueCouponForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    el.issueCouponError.textContent = '';
+    setLoading(el.issueCouponSubmitBtn, true, 'Emitiendo…', 'Emitir cupón único con QR');
+    try {
+      await API.issueManualCoupon(state.token, {
+        customerAccountId: el.issueCouponCustomer.value,
+        title: el.issueCouponTitle.value.trim(),
+        description: el.issueCouponDesc.value.trim() || null,
+        discountPercent: parseFloat(el.issueCouponPct.value) || 15,
+        validityDays: el.issueCouponDays.value === '' ? null : parseInt(el.issueCouponDays.value, 10),
+      });
+      closeModal('issueCouponModal');
+      await refreshCouponsOverview();
+      showToast('Cupón único con QR añadido a la bolsa del cliente');
+    } catch (err) {
+      el.issueCouponError.textContent = err.message || 'No se pudo emitir el cupón.';
+    } finally {
+      setLoading(el.issueCouponSubmitBtn, false, 'Emitiendo…', 'Emitir cupón único con QR');
+    }
+  });
+
+  el.manualQrForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = (el.manualQrInput?.value || '').trim();
+    if (!val) return;
+    state.qrScanning = false;
+    verifyScannedQr(val, false);
+  });
+
+  el.ackAllAlertsBtn?.addEventListener('click', async () => {
+    try {
+      await API.ackAllCouponAlerts(state.token);
+      await refreshCouponsOverview();
+      showToast('Alertas marcadas como revisadas');
+    } catch (err) {
+      showToast(err.message || 'No se pudieron actualizar las alertas.');
+    }
+  });
+
+  document.addEventListener('click', async (event) => {
+    const confirmRedeem = event.target.closest('[data-confirm-redeem-qr]');
+    if (confirmRedeem) {
+      confirmRedeem.disabled = true;
+      await confirmRedeemScannedQr();
+      return;
+    }
+
+    const rescanBtn = event.target.closest('[data-rescan-qr]');
+    if (rescanBtn) {
+      state.qrPendingToken = '';
+      if (el.manualQrInput) el.manualQrInput.value = '';
+      if (el.qrScanResultBox) el.qrScanResultBox.hidden = true;
+      if (state.qrStream) {
+        state.qrScanning = true;
+        if (el.qrCameraStatus) el.qrCameraStatus.textContent = 'Apunta la cámara al QR del cupón…';
+        state.qrRafId = requestAnimationFrame(scanQrFrame);
+      } else {
+        startQrCamera();
+      }
+      return;
+    }
+
+    const issueForBtn = event.target.closest('[data-issue-for-customer]');
+    if (issueForBtn) {
+      openIssueCouponModal(issueForBtn.getAttribute('data-issue-for-customer'));
+      return;
+    }
+
+    const directRedeem = event.target.closest('[data-redeem-coupon-code]');
+    if (directRedeem) {
+      const code = directRedeem.getAttribute('data-redeem-coupon-code');
+      if (!confirm(`¿Consumir y eliminar el cupón #${code} de la bolsa del cliente?`)) return;
+      directRedeem.disabled = true;
+      try {
+        const res = await API.redeemCouponQr(state.token, code, false);
+        showToast(res.message || 'Cupón consumido');
+        await refreshCouponsOverview();
+      } catch (err) {
+        showToast(err.message || 'No se pudo consumir el cupón.');
+      }
+      return;
+    }
+
+    const revokeBtn = event.target.closest('[data-revoke-coupon]');
+    if (revokeBtn) {
+      const id = revokeBtn.getAttribute('data-revoke-coupon');
+      const reason = prompt('Motivo de anulación (opcional):', 'Anulado por el administrador');
+      if (reason === null) return;
+      revokeBtn.disabled = true;
+      try {
+        await API.revokeCoupon(state.token, id, reason);
+        showToast('Cupón anulado y movimiento registrado');
+        await refreshCouponsOverview();
+      } catch (err) {
+        showToast(err.message || 'No se pudo anular el cupón.');
+      }
+      return;
+    }
+
+    const ackBtn = event.target.closest('[data-ack-alert]');
+    if (ackBtn) {
+      const movId = ackBtn.getAttribute('data-ack-alert');
+      ackBtn.disabled = true;
+      try {
+        await API.ackCouponAlert(state.token, movId);
+        await refreshCouponsOverview();
+        showToast('Alerta marcada como revisada');
+      } catch (err) {
+        showToast(err.message || 'No se pudo actualizar la alerta.');
+      }
     }
   });
 

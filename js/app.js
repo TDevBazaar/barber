@@ -40,6 +40,9 @@
     customerToken: localStorage.getItem(CUSTOMER_TOKEN_KEY) || '',
     customer: null,
     customerBookings: [],
+    customerCoupons: [],
+    couponPromo: null,
+    activeQrCoupon: null,
     pendingEnrollCampaignId: null,
     activeBooking: null,
     toastTimer: null,
@@ -200,6 +203,8 @@
     custRegEmail: document.getElementById('custRegEmail'),
     custRegPhone: document.getElementById('custRegPhone'),
     custRegPassword: document.getElementById('custRegPassword'),
+    custRegReferralCode: document.getElementById('custRegReferralCode'),
+    custRegReferralHint: document.getElementById('custRegReferralHint'),
     custRegError: document.getElementById('custRegError'),
     custRegSubmitBtn: document.getElementById('custRegSubmitBtn'),
 
@@ -209,10 +214,24 @@
     profileContactLine: document.getElementById('profileContactLine'),
     customerLogoutBtn: document.getElementById('customerLogoutBtn'),
     profileReferralCode: document.getElementById('profileReferralCode'),
+    profileReferralHint: document.getElementById('profileReferralHint'),
     copyRefCodeBtn: document.getElementById('copyRefCodeBtn'),
     shareRefWaBtn: document.getElementById('shareRefWaBtn'),
+    profileCouponsCount: document.getElementById('profileCouponsCount'),
+    profileCouponsList: document.getElementById('profileCouponsList'),
     profileCampaignsList: document.getElementById('profileCampaignsList'),
     profileBookingsList: document.getElementById('profileBookingsList'),
+
+    couponQrModal: document.getElementById('couponQrModal'),
+    closeCouponQrBtn: document.getElementById('closeCouponQrBtn'),
+    couponQrDiscount: document.getElementById('couponQrDiscount'),
+    couponQrTitle: document.getElementById('couponQrTitle'),
+    couponQrDesc: document.getElementById('couponQrDesc'),
+    couponQrCanvasWrap: document.getElementById('couponQrCanvasWrap'),
+    couponQrCode: document.getElementById('couponQrCode'),
+    copyCouponCodeBtn: document.getElementById('copyCouponCodeBtn'),
+    couponQrMeta: document.getElementById('couponQrMeta'),
+    couponQrDoneBtn: document.getElementById('couponQrDoneBtn'),
 
     footerYear: document.getElementById('footerYear'),
   };
@@ -362,6 +381,7 @@
     if (!state.customerToken) {
       state.customer = null;
       state.customerBookings = [];
+      state.customerCoupons = [];
       updateCustomerUi();
       return;
     }
@@ -370,6 +390,7 @@
       const me = await API.customerMe(state.customerToken);
       state.customer = me.customer;
       state.customerBookings = me.bookings || [];
+      state.customerCoupons = me.coupons || [];
       if (me.campaigns) state.campaigns = me.campaigns;
       applyCustomerAutofill();
 
@@ -389,6 +410,7 @@
       state.customerToken = '';
       state.customer = null;
       state.customerBookings = [];
+      state.customerCoupons = [];
       localStorage.removeItem(CUSTOMER_TOKEN_KEY);
     }
 
@@ -904,13 +926,29 @@
   function updateCustomerUi() {
     const loggedIn = Boolean(state.customer);
     const firstName = loggedIn ? state.customer.fullName.split(' ')[0] : '';
+    const activeCoupons = (state.customerCoupons || []).filter((c) => c.status === 'active').length;
 
     if (el.customerAccountDot) el.customerAccountDot.hidden = !loggedIn;
-    if (el.customerAccountLabel) el.customerAccountLabel.textContent = loggedIn ? firstName : 'Mi cuenta';
+    if (el.customerAccountLabel) {
+      el.customerAccountLabel.textContent = loggedIn
+        ? (activeCoupons > 0 ? `${firstName} · ${activeCoupons} 🎟` : firstName)
+        : 'Mi cuenta';
+    }
     if (el.mobileCustomerLabel) {
-      el.mobileCustomerLabel.textContent = loggedIn ? `Mi cuenta (${firstName})` : 'Mi cuenta / Participar';
+      el.mobileCustomerLabel.textContent = loggedIn
+        ? (activeCoupons > 0 ? `Mi cuenta (${firstName} · ${activeCoupons} cupones)` : `Mi cuenta (${firstName})`)
+        : 'Mi cuenta / Cupones';
     }
     if (el.campaignsAuthCta) el.campaignsAuthCta.hidden = loggedIn;
+
+    if (el.custRegReferralHint) {
+      const promo = state.couponPromo;
+      if (promo && promo.referralCouponsEnabled) {
+        el.custRegReferralHint.textContent = `Si te invitaron, tú recibes ${promo.referredDiscountPercent}% OFF y tu amigo ${promo.referrerDiscountPercent}% OFF automáticamente en su bolsa.`;
+      } else {
+        el.custRegReferralHint.textContent = 'Ingresa el código de tu amigo si vienes referido.';
+      }
+    }
 
     if (el.bookingAccountBar) {
       el.bookingAccountBar.classList.toggle('is-logged-in', loggedIn);
@@ -934,8 +972,53 @@
     el.profileReferralCode.textContent = state.customer.referralCode;
 
     const shareUrl = `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(state.customer.referralCode)}`;
-    const shareText = `Te invito a ${bizName}. Si reservas cita usa mi código de acompañante ${state.customer.referralCode} aquí: ${shareUrl}`;
+    const promo = state.couponPromo;
+    const promoPhrase = promo && promo.referralCouponsEnabled
+      ? `¡Ambos ganamos un cupón automático de descuento (${promo.referredDiscountPercent}% OFF para ti)!`
+      : '';
+    const shareText = `Te invito a ${bizName}. ${promoPhrase} Usa mi código ${state.customer.referralCode} al registrarte o reservar aquí: ${shareUrl}`.replace(/\s+/g, ' ').trim();
     el.shareRefWaBtn.href = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+
+    if (el.profileReferralHint) {
+      el.profileReferralHint.textContent = promo && promo.referralCouponsEnabled
+        ? `Comparte tu código: cuando tu amigo se registre o reserve contigo, él recibe ${promo.referredDiscountPercent}% OFF y tú ${promo.referrerDiscountPercent}% OFF automáticamente.`
+        : 'Compártelo con un amigo para que lo ingrese al crear cuenta o reservar.';
+    }
+
+    // Bolsa de cupones del cliente (solo activos son canjeables; al escanear QR desaparecen de los activos)
+    const activeCoupons = (state.customerCoupons || []).filter((c) => c.status === 'active');
+    if (el.profileCouponsCount) {
+      el.profileCouponsCount.textContent = `${activeCoupons.length} ${activeCoupons.length === 1 ? 'disponible' : 'disponibles'}`;
+    }
+    if (el.profileCouponsList) {
+      if (activeCoupons.length === 0) {
+        el.profileCouponsList.innerHTML = `
+          <div class="profile-item">
+            <span>Tu bolsa de cupones está vacía por ahora. Invita a un amigo con tu código de referido para ganar cupones automáticos.</span>
+          </div>
+        `;
+      } else {
+        el.profileCouponsList.innerHTML = activeCoupons.map((c) => {
+          const expLabel = c.expiresAtUtc
+            ? `Válido hasta ${new Date(c.expiresAtUtc).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}`
+            : 'Sin fecha de vencimiento';
+          return `
+            <div class="coupon-ticket-card">
+              <div class="coupon-ticket-left">
+                <div class="coupon-discount-pill">${Number(c.discountValue)}%<br/><small>OFF</small></div>
+                <div class="coupon-ticket-info">
+                  <strong>${escapeHtml(c.title)}</strong>
+                  <span>${escapeHtml(c.code)} · ${escapeHtml(expLabel)}</span>
+                </div>
+              </div>
+              <button type="button" class="btn btn-light btn-sm" data-open-coupon-qr="${c.id}">
+                Ver QR
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+    }
 
     // Progreso en campañas
     if (state.campaigns.length === 0) {
@@ -991,6 +1074,7 @@
       state.services = data.services || [];
       state.staff = data.staff || [];
       state.campaigns = data.campaigns || [];
+      state.couponPromo = data.couponPromo || null;
       state.busyByStaffAndDate = data.busyByStaffAndDate || {};
       state.closedDates = new Set(data.closedDates || []);
       state.closedDatesByStaff = data.closedDatesByStaff || {};
@@ -1028,6 +1112,7 @@
       hydrateBusinessInfo();
       renderPublicServiceCatalog();
       renderCampaignsSection();
+      updateCustomerUi();
       renderBookingServices();
       renderStaffSelector();
       showBookingAlert('');
@@ -2149,13 +2234,50 @@
     }
   }
 
+  function openCouponQrModal(coupon) {
+    if (!coupon || !el.couponQrModal) return;
+    state.activeQrCoupon = coupon;
+
+    if (el.couponQrDiscount) el.couponQrDiscount.textContent = `${Number(coupon.discountValue)}% OFF`;
+    if (el.couponQrTitle) el.couponQrTitle.textContent = coupon.title || 'Cupón de descuento';
+    if (el.couponQrDesc) el.couponQrDesc.textContent = coupon.description || 'Muestra este QR al administrador al pagar.';
+    if (el.couponQrCode) el.couponQrCode.textContent = coupon.code;
+    if (el.couponQrMeta) {
+      el.couponQrMeta.textContent = coupon.expiresAtUtc
+        ? `Vence: ${new Date(coupon.expiresAtUtc).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' })}`
+        : 'Sin fecha de vencimiento';
+    }
+
+    if (el.couponQrCanvasWrap) {
+      if (typeof window.qrcode === 'function') {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(coupon.qrToken);
+        qr.make();
+        el.couponQrCanvasWrap.innerHTML = qr.createSvgTag({ scalable: true, margin: 2 });
+      } else {
+        el.couponQrCanvasWrap.innerHTML = `<span class="mono">${escapeHtml(coupon.code)}</span>`;
+      }
+    }
+
+    openModalEl(el.couponQrModal);
+  }
+
   /* =========================================================================
      EVENTOS DE CUENTA CLIENTE Y CAMPAÑAS
   ========================================================================= */
-  function openAuthOrProfile(defaultTab = 'login') {
+  async function openAuthOrProfile(defaultTab = 'login') {
     if (state.customer) {
       renderProfileModal();
       openModalEl(el.customerProfileModal);
+      // Refrescar bolsa de cupones en segundo plano por si el admin acaba de escanear uno
+      if (state.customerToken) {
+        try {
+          const res = await API.getCustomerCoupons(state.customerToken);
+          state.customerCoupons = res.coupons || [];
+          updateCustomerUi();
+          renderProfileModal();
+        } catch {}
+      }
       return;
     }
     setAuthTab(defaultTab);
@@ -2226,13 +2348,18 @@
     el.custRegError.textContent = '';
     el.custRegSubmitBtn.disabled = true;
     try {
+      const refVal = (el.custRegReferralCode?.value || '').trim().toUpperCase() || null;
       const res = await API.customerRegister(CONFIG.TENANT_SLUG, {
         fullName: el.custRegName.value.trim(),
         email: el.custRegEmail.value.trim(),
         phone: el.custRegPhone.value.trim(),
         password: el.custRegPassword.value,
+        referralCode: refVal,
       });
       await completeAuthSuccess(res);
+      if (res.welcomeCoupon) {
+        showSiteToast(`🎟 ¡Bienvenido! Recibiste un cupón de ${Number(res.welcomeCoupon.discountValue)}% OFF en tu bolsa.`);
+      }
     } catch (err) {
       el.custRegError.textContent = err.message || 'No se pudo crear la cuenta.';
     } finally {
@@ -2244,11 +2371,22 @@
     state.customerToken = '';
     state.customer = null;
     state.customerBookings = [];
+    state.customerCoupons = [];
     localStorage.removeItem(CUSTOMER_TOKEN_KEY);
     closeModalEl(el.customerProfileModal);
     updateCustomerUi();
     await loadBootstrap(true);
   });
+
+  el.copyCouponCodeBtn?.addEventListener('click', async () => {
+    if (!state.activeQrCoupon) return;
+    await copyText(state.activeQrCoupon.code);
+    el.copyCouponCodeBtn.textContent = '¡Copiado!';
+    setTimeout(() => { el.copyCouponCodeBtn.textContent = 'Copiar código'; }, 2000);
+  });
+
+  el.closeCouponQrBtn?.addEventListener('click', () => closeModalEl(el.couponQrModal));
+  el.couponQrDoneBtn?.addEventListener('click', () => closeModalEl(el.couponQrModal));
 
   el.copyRefCodeBtn.addEventListener('click', async () => {
     if (!state.customer) return;
@@ -2304,6 +2442,14 @@
   }
 
   document.addEventListener('click', async (event) => {
+    const openQrBtn = event.target.closest('[data-open-coupon-qr]');
+    if (openQrBtn) {
+      const cid = openQrBtn.getAttribute('data-open-coupon-qr');
+      const found = (state.customerCoupons || []).find((c) => c.id === cid);
+      if (found) openCouponQrModal(found);
+      return;
+    }
+
     const joinBtn = event.target.closest('[data-join-campaign]');
     if (joinBtn) {
       const cid = joinBtn.getAttribute('data-join-campaign');
@@ -2699,7 +2845,11 @@
       document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       // Mostrar notificación toast + popup modal de éxito garantizado
-      showSiteToast(`✓ ¡Cita reservada con éxito! Código #${booking.code}`);
+      showSiteToast(
+        res.earnedCoupon
+          ? `✓ ¡Cita reservada (#${booking.code})! Además ganaste un cupón de ${Number(res.earnedCoupon.discountValue)}% OFF.`
+          : `✓ ¡Cita reservada con éxito! Código #${booking.code}`
+      );
       openConfirmationModal(booking);
 
       state.selectedTime = '';
@@ -2787,7 +2937,7 @@
     closeModalEl(el.quickEditModal);
     state.quickEditField = null;
   });
-  [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal].forEach((m) => {
+  [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal].forEach((m) => {
     m?.addEventListener('click', (e) => {
       if (e.target === m) {
         closeModalEl(m);
@@ -2797,7 +2947,7 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal].forEach((m) => {
+    [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal].forEach((m) => {
       if (m?.classList.contains('is-open')) {
         closeModalEl(m);
         if (m === el.quickEditModal) state.quickEditField = null;
@@ -2858,9 +3008,15 @@
 
   // Autocompletar código de referido si llegó por enlace ?ref=...
   const urlRef = new URLSearchParams(window.location.search).get('ref');
-  if (urlRef && el.clientReferralCode) {
-    state.clientReferralCode = urlRef.trim().toUpperCase();
-    el.clientReferralCode.value = state.clientReferralCode;
+  if (urlRef) {
+    const cleanRef = urlRef.trim().toUpperCase();
+    if (el.clientReferralCode) {
+      state.clientReferralCode = cleanRef;
+      el.clientReferralCode.value = cleanRef;
+    }
+    if (el.custRegReferralCode) {
+      el.custRegReferralCode.value = cleanRef;
+    }
   }
 
   loadSavedPushMeta();

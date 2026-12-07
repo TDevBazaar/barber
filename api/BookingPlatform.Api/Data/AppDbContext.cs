@@ -21,6 +21,10 @@ public class AppDbContext : DbContext
     public DbSet<CampaignBonusEvent> CampaignBonusEvents => Set<CampaignBonusEvent>();
     public DbSet<PushVapidConfig> PushVapidConfigs => Set<PushVapidConfig>();
     public DbSet<BookingPushSubscription> BookingPushSubscriptions => Set<BookingPushSubscription>();
+    public DbSet<CouponSettings> CouponSettings => Set<CouponSettings>();
+    public DbSet<CustomerCoupon> CustomerCoupons => Set<CustomerCoupon>();
+    public DbSet<CouponReferralGrant> CouponReferralGrants => Set<CouponReferralGrant>();
+    public DbSet<CouponMovement> CouponMovements => Set<CouponMovement>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -240,6 +244,73 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(x => x.BookingId)
                 .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<CouponSettings>(e =>
+        {
+            e.HasKey(x => x.BusinessId);
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CustomerCoupon>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BusinessId, x.Code }).IsUnique();
+            e.HasIndex(x => x.QrToken).IsUnique();
+            e.HasIndex(x => new { x.BusinessId, x.CustomerAccountId, x.Status });
+            e.Property(x => x.Code).HasMaxLength(32).IsRequired();
+            e.Property(x => x.QrToken).HasMaxLength(128).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(140).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.DiscountType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.DiscountValue).HasPrecision(10, 2);
+            e.Property(x => x.SourceType).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.CustomerAccount)
+                .WithMany()
+                .HasForeignKey(x => x.CustomerAccountId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
+
+        modelBuilder.Entity<CouponReferralGrant>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BusinessId, x.ReferredCustomerId });
+            e.HasIndex(x => new { x.BusinessId, x.ReferredPhoneDigits });
+            e.Property(x => x.ReferredPhoneDigits).HasMaxLength(30);
+            e.Property(x => x.Source).HasMaxLength(30).IsRequired();
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CouponMovement>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BusinessId, x.CreatedAtUtc });
+            e.HasIndex(x => new { x.BusinessId, x.IsSuspicious, x.AcknowledgedAtUtc });
+            e.Property(x => x.CouponCode).HasMaxLength(32);
+            e.Property(x => x.CustomerNameSnapshot).HasMaxLength(120);
+            e.Property(x => x.MovementType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.DiscountValue).HasPrecision(10, 2);
+            e.Property(x => x.ActorType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ActorName).HasMaxLength(120);
+            e.Property(x => x.Details).HasMaxLength(500);
+            e.Property(x => x.IpAddress).HasMaxLength(64);
+            e.Property(x => x.Severity).HasMaxLength(20).IsRequired();
+            e.Property(x => x.AnomalyReason).HasMaxLength(300);
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

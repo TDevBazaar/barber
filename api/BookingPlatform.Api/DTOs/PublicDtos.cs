@@ -53,6 +53,12 @@ public record PublicServiceDto(
     int SortOrder
 );
 
+public record PublicCouponPromoDto(
+    bool ReferralCouponsEnabled,
+    int ReferrerDiscountPercent,
+    int ReferredDiscountPercent
+);
+
 public record PublicBootstrapResponse(
     PublicBusinessDto Business,
     List<PublicServiceDto> Services,
@@ -60,7 +66,8 @@ public record PublicBootstrapResponse(
     Dictionary<string, Dictionary<string, List<string>>> BusyByStaffAndDate,
     List<string> ClosedDates,
     Dictionary<string, List<string>> ClosedDatesByStaff,
-    List<PublicCampaignDto> Campaigns
+    List<PublicCampaignDto> Campaigns,
+    PublicCouponPromoDto? CouponPromo = null
 );
 
 public record CreatePublicBookingRequest(

@@ -12,6 +12,7 @@ public static class DbSeeder
         await db.Database.EnsureCreatedAsync();
         await EnsureSqliteCampaignSchemaAsync(db);
         await EnsurePushSchemaAsync(db);
+        await EnsureCouponSchemaAsync(db);
 
         var hasher = new PasswordHasher<User>();
 
@@ -416,6 +417,258 @@ public static class DbSeeder
                 );
                 CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_BusinessId_BookingId" ON "BookingPushSubscriptions" ("BusinessId", "BookingId");
                 CREATE INDEX IF NOT EXISTS "IX_BookingPushSubscriptions_IsActive" ON "BookingPushSubscriptions" ("IsActive");
+            """);
+        }
+    }
+
+    private static async Task EnsureCouponSchemaAsync(AppDbContext db)
+    {
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF OBJECT_ID(N'dbo.CouponSettings', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[CouponSettings] (
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_CouponSettings] PRIMARY KEY,
+                        [ReferralCouponsEnabled] BIT NOT NULL,
+                        [ReferrerDiscountPercent] INT NOT NULL,
+                        [ReferredDiscountPercent] INT NOT NULL,
+                        [DefaultValidityDays] INT NOT NULL,
+                        [UpdatedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [FK_CouponSettings_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE
+                    );
+                END;
+
+                IF OBJECT_ID(N'dbo.CustomerCoupons', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[CustomerCoupons] (
+                        [Id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_CustomerCoupons] PRIMARY KEY,
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL,
+                        [CustomerAccountId] UNIQUEIDENTIFIER NOT NULL,
+                        [Code] NVARCHAR(32) NOT NULL,
+                        [QrToken] NVARCHAR(128) NOT NULL,
+                        [Title] NVARCHAR(140) NOT NULL,
+                        [Description] NVARCHAR(300) NOT NULL,
+                        [DiscountType] NVARCHAR(20) NOT NULL,
+                        [DiscountValue] DECIMAL(10, 2) NOT NULL,
+                        [SourceType] NVARCHAR(30) NOT NULL,
+                        [RelatedCustomerAccountId] UNIQUEIDENTIFIER NULL,
+                        [RelatedBookingId] UNIQUEIDENTIFIER NULL,
+                        [Status] NVARCHAR(20) NOT NULL,
+                        [ExpiresAtUtc] DATETIME2 NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL,
+                        [RedeemedAtUtc] DATETIME2 NULL,
+                        [RedeemedByUserId] UNIQUEIDENTIFIER NULL,
+                        [RevokedAtUtc] DATETIME2 NULL,
+                        CONSTRAINT [FK_CustomerCoupons_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_CustomerCoupons_CustomerAccounts_CustomerAccountId] FOREIGN KEY ([CustomerAccountId]) REFERENCES [dbo].[CustomerAccounts] ([Id]) ON DELETE NO ACTION
+                    );
+                    CREATE UNIQUE INDEX [IX_CustomerCoupons_BusinessId_Code] ON [dbo].[CustomerCoupons] ([BusinessId], [Code]);
+                    CREATE UNIQUE INDEX [IX_CustomerCoupons_QrToken] ON [dbo].[CustomerCoupons] ([QrToken]);
+                    CREATE INDEX [IX_CustomerCoupons_BusinessId_CustomerAccountId_Status] ON [dbo].[CustomerCoupons] ([BusinessId], [CustomerAccountId], [Status]);
+                END;
+
+                IF OBJECT_ID(N'dbo.CouponReferralGrants', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[CouponReferralGrants] (
+                        [Id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_CouponReferralGrants] PRIMARY KEY,
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL,
+                        [ReferrerCustomerId] UNIQUEIDENTIFIER NOT NULL,
+                        [ReferredCustomerId] UNIQUEIDENTIFIER NULL,
+                        [ReferredPhoneDigits] NVARCHAR(30) NOT NULL,
+                        [ReferrerCouponId] UNIQUEIDENTIFIER NULL,
+                        [ReferredCouponId] UNIQUEIDENTIFIER NULL,
+                        [Source] NVARCHAR(30) NOT NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [FK_CouponReferralGrants_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE
+                    );
+                    CREATE INDEX [IX_CouponReferralGrants_BusinessId_ReferredCustomerId] ON [dbo].[CouponReferralGrants] ([BusinessId], [ReferredCustomerId]);
+                    CREATE INDEX [IX_CouponReferralGrants_BusinessId_ReferredPhoneDigits] ON [dbo].[CouponReferralGrants] ([BusinessId], [ReferredPhoneDigits]);
+                END;
+
+                IF OBJECT_ID(N'dbo.CouponMovements', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[CouponMovements] (
+                        [Id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_CouponMovements] PRIMARY KEY,
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL,
+                        [CouponId] UNIQUEIDENTIFIER NULL,
+                        [CouponCode] NVARCHAR(32) NOT NULL,
+                        [CustomerAccountId] UNIQUEIDENTIFIER NULL,
+                        [CustomerNameSnapshot] NVARCHAR(120) NOT NULL,
+                        [MovementType] NVARCHAR(40) NOT NULL,
+                        [DiscountValue] DECIMAL(10, 2) NULL,
+                        [ActorType] NVARCHAR(20) NOT NULL,
+                        [ActorUserId] UNIQUEIDENTIFIER NULL,
+                        [ActorName] NVARCHAR(120) NOT NULL,
+                        [Details] NVARCHAR(500) NOT NULL,
+                        [IpAddress] NVARCHAR(64) NOT NULL,
+                        [IsSuspicious] BIT NOT NULL,
+                        [Severity] NVARCHAR(20) NOT NULL,
+                        [AnomalyReason] NVARCHAR(300) NULL,
+                        [AcknowledgedAtUtc] DATETIME2 NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [FK_CouponMovements_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE
+                    );
+                    CREATE INDEX [IX_CouponMovements_BusinessId_CreatedAtUtc] ON [dbo].[CouponMovements] ([BusinessId], [CreatedAtUtc]);
+                    CREATE INDEX [IX_CouponMovements_BusinessId_IsSuspicious_AcknowledgedAtUtc] ON [dbo].[CouponMovements] ([BusinessId], [IsSuspicious], [AcknowledgedAtUtc]);
+                END;
+            """);
+            return;
+        }
+
+        if (db.Database.IsSqlite())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "CouponSettings" (
+                    "BusinessId" TEXT NOT NULL CONSTRAINT "PK_CouponSettings" PRIMARY KEY,
+                    "ReferralCouponsEnabled" INTEGER NOT NULL,
+                    "ReferrerDiscountPercent" INTEGER NOT NULL,
+                    "ReferredDiscountPercent" INTEGER NOT NULL,
+                    "DefaultValidityDays" INTEGER NOT NULL,
+                    "UpdatedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_CouponSettings_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS "CustomerCoupons" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_CustomerCoupons" PRIMARY KEY,
+                    "BusinessId" TEXT NOT NULL,
+                    "CustomerAccountId" TEXT NOT NULL,
+                    "Code" TEXT NOT NULL,
+                    "QrToken" TEXT NOT NULL,
+                    "Title" TEXT NOT NULL,
+                    "Description" TEXT NOT NULL,
+                    "DiscountType" TEXT NOT NULL,
+                    "DiscountValue" TEXT NOT NULL,
+                    "SourceType" TEXT NOT NULL,
+                    "RelatedCustomerAccountId" TEXT NULL,
+                    "RelatedBookingId" TEXT NULL,
+                    "Status" TEXT NOT NULL,
+                    "ExpiresAtUtc" TEXT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    "RedeemedAtUtc" TEXT NULL,
+                    "RedeemedByUserId" TEXT NULL,
+                    "RevokedAtUtc" TEXT NULL,
+                    CONSTRAINT "FK_CustomerCoupons_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    CONSTRAINT "FK_CustomerCoupons_CustomerAccounts_CustomerAccountId" FOREIGN KEY ("CustomerAccountId") REFERENCES "CustomerAccounts" ("Id") ON DELETE NO ACTION
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerCoupons_BusinessId_Code" ON "CustomerCoupons" ("BusinessId", "Code");
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerCoupons_QrToken" ON "CustomerCoupons" ("QrToken");
+                CREATE INDEX IF NOT EXISTS "IX_CustomerCoupons_BusinessId_CustomerAccountId_Status" ON "CustomerCoupons" ("BusinessId", "CustomerAccountId", "Status");
+
+                CREATE TABLE IF NOT EXISTS "CouponReferralGrants" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_CouponReferralGrants" PRIMARY KEY,
+                    "BusinessId" TEXT NOT NULL,
+                    "ReferrerCustomerId" TEXT NOT NULL,
+                    "ReferredCustomerId" TEXT NULL,
+                    "ReferredPhoneDigits" TEXT NOT NULL,
+                    "ReferrerCouponId" TEXT NULL,
+                    "ReferredCouponId" TEXT NULL,
+                    "Source" TEXT NOT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_CouponReferralGrants_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS "IX_CouponReferralGrants_BusinessId_ReferredCustomerId" ON "CouponReferralGrants" ("BusinessId", "ReferredCustomerId");
+                CREATE INDEX IF NOT EXISTS "IX_CouponReferralGrants_BusinessId_ReferredPhoneDigits" ON "CouponReferralGrants" ("BusinessId", "ReferredPhoneDigits");
+
+                CREATE TABLE IF NOT EXISTS "CouponMovements" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_CouponMovements" PRIMARY KEY,
+                    "BusinessId" TEXT NOT NULL,
+                    "CouponId" TEXT NULL,
+                    "CouponCode" TEXT NOT NULL,
+                    "CustomerAccountId" TEXT NULL,
+                    "CustomerNameSnapshot" TEXT NOT NULL,
+                    "MovementType" TEXT NOT NULL,
+                    "DiscountValue" TEXT NULL,
+                    "ActorType" TEXT NOT NULL,
+                    "ActorUserId" TEXT NULL,
+                    "ActorName" TEXT NOT NULL,
+                    "Details" TEXT NOT NULL,
+                    "IpAddress" TEXT NOT NULL,
+                    "IsSuspicious" INTEGER NOT NULL,
+                    "Severity" TEXT NOT NULL,
+                    "AnomalyReason" TEXT NULL,
+                    "AcknowledgedAtUtc" TEXT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_CouponMovements_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_CreatedAtUtc" ON "CouponMovements" ("BusinessId", "CreatedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_IsSuspicious_AcknowledgedAtUtc" ON "CouponMovements" ("BusinessId", "IsSuspicious", "AcknowledgedAtUtc");
+            """);
+            return;
+        }
+
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "CouponSettings" (
+                    "BusinessId" UUID NOT NULL PRIMARY KEY REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "ReferralCouponsEnabled" BOOLEAN NOT NULL,
+                    "ReferrerDiscountPercent" INTEGER NOT NULL,
+                    "ReferredDiscountPercent" INTEGER NOT NULL,
+                    "DefaultValidityDays" INTEGER NOT NULL,
+                    "UpdatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS "CustomerCoupons" (
+                    "Id" UUID NOT NULL PRIMARY KEY,
+                    "BusinessId" UUID NOT NULL REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "CustomerAccountId" UUID NOT NULL REFERENCES "CustomerAccounts" ("Id") ON DELETE NO ACTION,
+                    "Code" VARCHAR(32) NOT NULL,
+                    "QrToken" VARCHAR(128) NOT NULL,
+                    "Title" VARCHAR(140) NOT NULL,
+                    "Description" VARCHAR(300) NOT NULL,
+                    "DiscountType" VARCHAR(20) NOT NULL,
+                    "DiscountValue" NUMERIC(10, 2) NOT NULL,
+                    "SourceType" VARCHAR(30) NOT NULL,
+                    "RelatedCustomerAccountId" UUID NULL,
+                    "RelatedBookingId" UUID NULL,
+                    "Status" VARCHAR(20) NOT NULL,
+                    "ExpiresAtUtc" TIMESTAMPTZ NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL,
+                    "RedeemedAtUtc" TIMESTAMPTZ NULL,
+                    "RedeemedByUserId" UUID NULL,
+                    "RevokedAtUtc" TIMESTAMPTZ NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerCoupons_BusinessId_Code" ON "CustomerCoupons" ("BusinessId", "Code");
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_CustomerCoupons_QrToken" ON "CustomerCoupons" ("QrToken");
+                CREATE INDEX IF NOT EXISTS "IX_CustomerCoupons_BusinessId_CustomerAccountId_Status" ON "CustomerCoupons" ("BusinessId", "CustomerAccountId", "Status");
+
+                CREATE TABLE IF NOT EXISTS "CouponReferralGrants" (
+                    "Id" UUID NOT NULL PRIMARY KEY,
+                    "BusinessId" UUID NOT NULL REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "ReferrerCustomerId" UUID NOT NULL,
+                    "ReferredCustomerId" UUID NULL,
+                    "ReferredPhoneDigits" VARCHAR(30) NOT NULL,
+                    "ReferrerCouponId" UUID NULL,
+                    "ReferredCouponId" UUID NULL,
+                    "Source" VARCHAR(30) NOT NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_CouponReferralGrants_BusinessId_ReferredCustomerId" ON "CouponReferralGrants" ("BusinessId", "ReferredCustomerId");
+                CREATE INDEX IF NOT EXISTS "IX_CouponReferralGrants_BusinessId_ReferredPhoneDigits" ON "CouponReferralGrants" ("BusinessId", "ReferredPhoneDigits");
+
+                CREATE TABLE IF NOT EXISTS "CouponMovements" (
+                    "Id" UUID NOT NULL PRIMARY KEY,
+                    "BusinessId" UUID NOT NULL REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "CouponId" UUID NULL,
+                    "CouponCode" VARCHAR(32) NOT NULL,
+                    "CustomerAccountId" UUID NULL,
+                    "CustomerNameSnapshot" VARCHAR(120) NOT NULL,
+                    "MovementType" VARCHAR(40) NOT NULL,
+                    "DiscountValue" NUMERIC(10, 2) NULL,
+                    "ActorType" VARCHAR(20) NOT NULL,
+                    "ActorUserId" UUID NULL,
+                    "ActorName" VARCHAR(120) NOT NULL,
+                    "Details" VARCHAR(500) NOT NULL,
+                    "IpAddress" VARCHAR(64) NOT NULL,
+                    "IsSuspicious" BOOLEAN NOT NULL,
+                    "Severity" VARCHAR(20) NOT NULL,
+                    "AnomalyReason" VARCHAR(300) NULL,
+                    "AcknowledgedAtUtc" TIMESTAMPTZ NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_CreatedAtUtc" ON "CouponMovements" ("BusinessId", "CreatedAtUtc");
+                CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_IsSuspicious_AcknowledgedAtUtc" ON "CouponMovements" ("BusinessId", "IsSuspicious", "AcknowledgedAtUtc");
             """);
         }
     }

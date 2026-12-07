@@ -259,6 +259,23 @@ window.PlatformAPI = (() => {
     });
   const getAdminCustomers = (token) => request('/api/admin/customers', { token });
 
+  const getCustomerCoupons = (customerToken) => request('/api/customer/coupons', { token: customerToken });
+  const getAdminCouponsOverview = (token) => request('/api/admin/coupons/overview', { token });
+  const updateCouponSettings = (token, payload) =>
+    request('/api/admin/coupons/settings', { method: 'PUT', body: payload, token });
+  const issueManualCoupon = (token, payload) =>
+    request('/api/admin/coupons/issue', { method: 'POST', body: payload, token });
+  const verifyCouponQr = (token, qrOrCode, isCameraScan = true) =>
+    request('/api/admin/coupons/verify-qr', { method: 'POST', body: { qrOrCode, isCameraScan }, token });
+  const redeemCouponQr = (token, qrOrCode, isCameraScan = true) =>
+    request('/api/admin/coupons/redeem-qr', { method: 'POST', body: { qrOrCode, isCameraScan }, token });
+  const revokeCoupon = (token, id, reason = '') =>
+    request(`/api/admin/coupons/${id}/revoke`, { method: 'POST', body: { reason }, token });
+  const ackCouponAlert = (token, movementId) =>
+    request(`/api/admin/coupons/alerts/${movementId}/ack`, { method: 'PATCH', token });
+  const ackAllCouponAlerts = (token) =>
+    request('/api/admin/coupons/alerts/ack-all', { method: 'POST', token });
+
   return {
     getBaseUrl,
     toIsoDate,
@@ -311,5 +328,14 @@ window.PlatformAPI = (() => {
     addCampaignBonus,
     toggleRewardClaimed,
     getAdminCustomers,
+    getCustomerCoupons,
+    getAdminCouponsOverview,
+    updateCouponSettings,
+    issueManualCoupon,
+    verifyCouponQr,
+    redeemCouponQr,
+    revokeCoupon,
+    ackCouponAlert,
+    ackAllCouponAlerts,
   };
 })();

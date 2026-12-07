@@ -138,6 +138,15 @@
         </article>
       </section>
 
+      <!-- Alerta global de movimientos extraños en cupones -->
+      <div class="anomaly-banner" id="globalCouponAlertsBanner" role="alert" hidden>
+        <div class="anomaly-banner-copy">
+          <strong id="globalAlertsTitle">⚠ Movimientos extraños detectados en cupones</strong>
+          <span id="globalAlertsSubtitle">Revisa los intentos sospechosos registrados en la auditoría.</span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="goToCouponAlertsBtn">Revisar alertas →</button>
+      </div>
+
       <!-- Pestañas del negocio -->
       <nav class="admin-tabs" role="tablist" aria-label="Secciones de administración">
         <button type="button" class="admin-tab is-active" role="tab" aria-selected="true" data-tab="citas">
@@ -155,6 +164,11 @@
         <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="campanas">
           <span>Campañas</span>
           <span class="tab-count mono" id="tabCampaignsCount">0</span>
+        </button>
+        <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="cupones">
+          <span>Cupones</span>
+          <span class="tab-count mono" id="tabCouponsCount">0</span>
+          <span class="tab-alert-dot" id="tabCouponsAlertDot" hidden title="Hay movimientos extraños sin revisar"></span>
         </button>
         <button type="button" class="admin-tab" role="tab" aria-selected="false" data-tab="bloqueos">
           <span>Bloqueos</span>
@@ -235,6 +249,131 @@
 
         <div class="entity-grid" id="adminCampaignsList">
           <div class="empty-state">Cargando campañas…</div>
+        </div>
+      </section>
+
+      <!-- TAB: CUPONES, ESCÁNER QR Y AUDITORÍA -->
+      <section class="tab-panel" id="panel-cupones" role="tabpanel" hidden>
+        <div class="toolbar">
+          <div>
+            <h2 class="card-title" style="margin:0;">Almacén de cupones, QR y auditoría</h2>
+            <p class="card-desc" style="margin:4px 0 0;">
+              Configura el % de descuento por referidos, consulta la bolsa de cada cuenta, escanea QR para consumir cupones y supervisa alertas de movimientos extraños.
+            </p>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn btn-primary btn-sm" id="openQrScannerBtn">📷 Escanear QR</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="openIssueCouponBtn">+ Emitir cupón</button>
+          </div>
+        </div>
+
+        <!-- Caja de alertas activas de movimientos extraños -->
+        <div class="admin-card anomaly-card" id="couponAlertsCard" hidden>
+          <div class="anomaly-card-head">
+            <div>
+              <span class="admin-eyebrow mono" style="color:#9A3B30;">ALERTAS DE SEGURIDAD</span>
+              <h3 class="card-title" style="margin:0;">Movimientos extraños sin revisar (<span id="couponAlertsCountLabel">0</span>)</h3>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="ackAllAlertsBtn">Marcar todas revisadas</button>
+          </div>
+          <div class="movements-list" id="couponAlertsList"></div>
+        </div>
+
+        <div class="coupons-top-grid">
+          <!-- Ajustes de % de cupones por referido -->
+          <form class="admin-card" id="couponSettingsForm">
+            <span class="admin-eyebrow mono">REGLAS DE CUPONES</span>
+            <h3 class="card-title">Ajustes de descuento por referido</h3>
+            <p class="card-desc">
+              Cada vez que un cliente invite a alguien por referido, ambos reciben un cupón único con estos porcentajes.
+            </p>
+
+            <div class="stack-fields">
+              <label class="switch-row">
+                <input type="checkbox" id="cpnReferralEnabled" checked />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span>Emitir cupones automáticos al invitar por referido</span>
+              </label>
+
+              <div class="three-col">
+                <div class="field">
+                  <label for="cpnReferrerPct" class="field-label">% quien invita</label>
+                  <input type="number" id="cpnReferrerPct" class="field-input mono" min="1" max="100" value="15" required />
+                </div>
+                <div class="field">
+                  <label for="cpnReferredPct" class="field-label">% invitado (referido)</label>
+                  <input type="number" id="cpnReferredPct" class="field-input mono" min="1" max="100" value="15" required />
+                </div>
+                <div class="field">
+                  <label for="cpnValidityDays" class="field-label">Vigencia (días)</label>
+                  <input type="number" id="cpnValidityDays" class="field-input mono" min="0" max="365" value="60" required />
+                </div>
+              </div>
+              <span class="field-hint">Pon <strong>0</strong> en vigencia si deseas que los cupones no venzan nunca.</span>
+
+              <button type="submit" class="btn btn-primary" id="saveCouponSettingsBtn">
+                <span class="btn-label">Guardar ajustes de cupones</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Resumen rápido de cupones -->
+          <div class="admin-card coupon-stats-card">
+            <span class="admin-eyebrow mono">ESTADO GENERAL</span>
+            <h3 class="card-title">Resumen del almacén</h3>
+            <div class="coupon-mini-kpis">
+              <div class="coupon-mini-kpi">
+                <span class="mono">ACTIVOS EN BOLSAS</span>
+                <strong class="mono" id="cpnStatActive">0</strong>
+              </div>
+              <div class="coupon-mini-kpi">
+                <span class="mono">CANJEADOS (ELIMINADOS)</span>
+                <strong class="mono" id="cpnStatRedeemed">0</strong>
+              </div>
+              <div class="coupon-mini-kpi is-alert">
+                <span class="mono">ALERTAS SIN REVISAR</span>
+                <strong class="mono" id="cpnStatAlerts">0</strong>
+              </div>
+            </div>
+            <p class="card-desc" style="margin:14px 0 0;">
+              Cada cupón posee un token QR firmado único. Al escanearlo y confirmar, se elimina de la bolsa del cliente y queda auditado.
+            </p>
+          </div>
+        </div>
+
+        <!-- Cupones por cuenta de cliente -->
+        <div class="admin-card" style="margin-top:20px;">
+          <div class="toolbar" style="margin-bottom:16px;">
+            <div>
+              <h3 class="card-title" style="margin:0;">Cupones por cuenta de cliente</h3>
+              <p class="card-desc" style="margin:4px 0 0;">Consulta la bolsa activa y el historial de cada cuenta registrada.</p>
+            </div>
+            <input type="search" id="searchWalletsInput" class="toolbar-input"
+              placeholder="Buscar cuenta, correo, teléfono o código…" aria-label="Buscar cuentas de cupones" />
+          </div>
+          <div class="wallets-list" id="couponWalletsList">
+            <div class="empty-state">Cargando almacén de cupones…</div>
+          </div>
+        </div>
+
+        <!-- Historial inmutable de movimientos -->
+        <div class="admin-card" style="margin-top:20px;">
+          <div class="toolbar" style="margin-bottom:16px;">
+            <div>
+              <h3 class="card-title" style="margin:0;">Historial de movimientos y auditoría</h3>
+              <p class="card-desc" style="margin:4px 0 0;">Todos los movimientos quedan guardados permanentemente (emisiones, canjes, anulaciones y bloqueos).</p>
+            </div>
+            <div class="filter-pills" id="movementsFilterPills" role="group" aria-label="Filtrar movimientos">
+              <button type="button" class="filter-pill is-active" data-mov-filter="all">Todos</button>
+              <button type="button" class="filter-pill" data-mov-filter="suspicious">⚠ Extraños</button>
+              <button type="button" class="filter-pill" data-mov-filter="issued">Emitidos</button>
+              <button type="button" class="filter-pill" data-mov-filter="redeemed">Canjeados</button>
+              <button type="button" class="filter-pill" data-mov-filter="rejected">Rechazados / Anulados</button>
+            </div>
+          </div>
+          <div class="movements-list" id="couponMovementsList">
+            <div class="empty-state">Sin movimientos registrados aún.</div>
+          </div>
         </div>
       </section>
 
@@ -427,12 +566,24 @@
             </div>
           </div>
 
-          <aside class="admin-card preview-card">
-            <span class="admin-eyebrow mono">VISTA PREVIA EN VIVO</span>
-            <h3 class="card-title">Turnos generados</h3>
-            <p class="card-desc" id="settingsPreviewMeta">Se actualizan según tu configuración.</p>
-            <div class="preview-slots-grid" id="settingsSlotsPreview"></div>
-          </aside>
+          <div class="settings-side-stack">
+            <aside class="admin-card preview-card">
+              <span class="admin-eyebrow mono">VISTA PREVIA EN VIVO</span>
+              <h3 class="card-title">Turnos generados</h3>
+              <p class="card-desc" id="settingsPreviewMeta">Se actualizan según tu configuración.</p>
+              <div class="preview-slots-grid" id="settingsSlotsPreview"></div>
+            </aside>
+
+            <aside class="admin-card">
+              <span class="admin-eyebrow mono">CUPONES Y REFERIDOS</span>
+              <h3 class="card-title">Almacén por cuenta</h3>
+              <p class="card-desc" id="settingsCouponsSummary">Configura el % de cupones por referido y revisa las bolsas de cada cuenta.</p>
+              <div class="entity-actions" style="border-top:0; padding-top:0;">
+                <button type="button" class="btn btn-primary btn-sm" id="settingsOpenCouponsBtn">Ver cupones y % →</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="settingsOpenQrBtn">📷 Escanear QR</button>
+              </div>
+            </aside>
+          </div>
         </form>
       </section>
     </main>
@@ -728,8 +879,74 @@
     </div>
   </div>
 
+  <!-- MODAL: ESCÁNER QR PARA CONSUMIR CUPONES -->
+  <div class="modal-backdrop" id="qrScannerModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="qrScannerModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">CANJE DE CUPÓN ÚNICO</span>
+      <h3 class="modal-title">Escanear código QR del cupón</h3>
+      <p class="modal-desc">Apunta la cámara al QR del cliente (o escribe el código manual). Al confirmar el canje, el cupón se elimina de su bolsa.</p>
+
+      <div class="qr-camera-box" id="qrCameraBox">
+        <video id="qrVideo" class="qr-video" playsinline muted></video>
+        <canvas id="qrCanvas" hidden></canvas>
+        <div class="qr-reticle" aria-hidden="true"><span></span></div>
+        <div class="qr-camera-status mono" id="qrCameraStatus">Iniciando cámara…</div>
+      </div>
+
+      <form id="manualQrForm" class="qr-manual-row">
+        <input type="text" id="manualQrInput" class="field-input mono" placeholder="O escribe / pega el código (ej. CPN-3N1K-XXXX)" />
+        <button type="submit" class="btn btn-ghost btn-sm" id="verifyManualQrBtn">Verificar</button>
+      </form>
+
+      <div class="qr-scan-result" id="qrScanResultBox" hidden>
+        <!-- Resultado verificado o alerta de movimiento extraño -->
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EMITIR CUPÓN MANUAL GENERAL -->
+  <div class="modal-backdrop" id="issueCouponModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="issueCouponModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono">EMISIÓN MANUAL</span>
+      <h3 class="modal-title">Añadir cupón a una cuenta</h3>
+      <form id="issueCouponForm" class="stack-fields">
+        <div class="field">
+          <label for="issueCouponCustomer" class="field-label">Cuenta de cliente</label>
+          <select id="issueCouponCustomer" class="field-input" required></select>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="issueCouponTitle" class="field-label">Título del cupón</label>
+            <input type="text" id="issueCouponTitle" class="field-input" placeholder="Ej. Cupón VIP / Cortesía" required />
+          </div>
+          <div class="field">
+            <label for="issueCouponPct" class="field-label">Descuento (%)</label>
+            <input type="number" id="issueCouponPct" class="field-input mono" min="1" max="100" value="15" required />
+          </div>
+        </div>
+        <div class="two-col">
+          <div class="field">
+            <label for="issueCouponDays" class="field-label">Vigencia (días, 0 = sin vencer)</label>
+            <input type="number" id="issueCouponDays" class="field-input mono" min="0" max="365" value="60" />
+          </div>
+          <div class="field">
+            <label for="issueCouponDesc" class="field-label">Motivo / descripción <span class="optional-tag">(opcional)</span></label>
+            <input type="text" id="issueCouponDesc" class="field-input" placeholder="Ej. Regalo de cumpleaños" />
+          </div>
+        </div>
+        <span class="field-error" id="issueCouponError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="issueCouponSubmitBtn">
+          <span class="btn-label">Emitir cupón único con QR</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
   <div class="admin-toast" id="adminToast" role="status" aria-live="polite"></div>
 
+  <script src="js/vendor/jsQR.js"></script>
   <script src="js/config.js"></script>
   <script src="js/api.js"></script>
   <script src="js/admin.js"></script>

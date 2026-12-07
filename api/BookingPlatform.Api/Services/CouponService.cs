@@ -1,0 +1,910 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+using BookingPlatform.Api.Data;
+using BookingPlatform.Api.DTOs;
+using BookingPlatform.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace BookingPlatform.Api.Services;
+
+/// <summary>
+/// Servicio general de almacén de cupones por cuenta, emisión automática por referidos,
+/// generación/verificación de QR únicos firmados con HMAC-SHA256, canje atómico y
+/// auditoría con detección automática de movimientos extraños.
+/// </summary>
+public class CouponService
+{
+    private readonly AppDbContext _db;
+    private readonly string _hmacSecret;
+
+    private static readonly char[] CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".ToCharArray();
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> RedeemLocks = new();
+
+    public CouponService(AppDbContext db, IConfiguration config)
+    {
+        _db = db;
+        _hmacSecret = (config["Jwt:SecretKey"] ?? "BookingPlatformDefaultCouponSecret2026!") + ":COUPON_QR_V1";
+    }
+
+    public async Task<CouponSettings> GetOrCreateSettingsAsync(Guid businessId)
+    {
+        var settings = await _db.CouponSettings.FirstOrDefaultAsync(x => x.BusinessId == businessId);
+        if (settings is not null) return settings;
+
+        settings = new CouponSettings
+        {
+            BusinessId = businessId,
+            ReferralCouponsEnabled = true,
+            ReferrerDiscountPercent = 15,
+            ReferredDiscountPercent = 15,
+            DefaultValidityDays = 60,
+            UpdatedAtUtc = DateTime.UtcNow,
+        };
+        _db.CouponSettings.Add(settings);
+        await _db.SaveChangesAsync();
+        return settings;
+    }
+
+    public async Task<CouponSettingsDto> UpdateSettingsAsync(
+        Guid businessId,
+        UpdateCouponSettingsRequest req,
+        Guid? actorUserId,
+        string actorName,
+        string ipAddress)
+    {
+        var settings = await GetOrCreateSettingsAsync(businessId);
+        var prevRef = settings.ReferrerDiscountPercent;
+        var prevInv = settings.ReferredDiscountPercent;
+        var prevEnabled = settings.ReferralCouponsEnabled;
+
+        settings.ReferralCouponsEnabled = req.ReferralCouponsEnabled;
+        settings.ReferrerDiscountPercent = Math.Clamp(req.ReferrerDiscountPercent, 1, 100);
+        settings.ReferredDiscountPercent = Math.Clamp(req.ReferredDiscountPercent, 1, 100);
+        settings.DefaultValidityDays = Math.Clamp(req.DefaultValidityDays, 0, 365);
+        settings.UpdatedAtUtc = DateTime.UtcNow;
+
+        var suspicious = settings.ReferrerDiscountPercent >= 80 || settings.ReferredDiscountPercent >= 80;
+        var anomaly = suspicious
+            ? $"Configuración de descuento por referido inusualmente alta ({settings.ReferrerDiscountPercent}% / {settings.ReferredDiscountPercent}%)."
+            : null;
+
+        AddMovement(
+            businessId: businessId,
+            couponId: null,
+            couponCode: "CONFIG",
+            customerId: null,
+            customerName: "Ajustes del negocio",
+            movementType: CouponMovementTypes.SettingsUpdated,
+            discountValue: settings.ReferrerDiscountPercent,
+            actorType: "admin",
+            actorUserId: actorUserId,
+            actorName: actorName,
+            details: $"Referidos {(prevEnabled ? "ON" : "OFF")}→{(settings.ReferralCouponsEnabled ? "ON" : "OFF")}, Quien invita {prevRef}%→{settings.ReferrerDiscountPercent}%, Referido {prevInv}%→{settings.ReferredDiscountPercent}%, Vigencia {settings.DefaultValidityDays}d.",
+            ipAddress: ipAddress,
+            isSuspicious: suspicious,
+            severity: suspicious ? "warning" : "info",
+            anomalyReason: anomaly
+        );
+
+        await _db.SaveChangesAsync();
+        return ToSettingsDto(settings);
+    }
+
+    /// <summary>
+    /// Emite automáticamente un cupón para quien invitó y otro para el invitado (si tiene cuenta),
+    /// evitando duplicados por cuenta o número de teléfono y alertando sobre actividad sospechosa.
+    /// </summary>
+    public async Task<(bool Issued, CustomerCouponDto? ReferrerCoupon, CustomerCouponDto? ReferredCoupon, string? Note)>
+        TryIssueReferralCouponsAsync(
+            Business business,
+            string? referralCode,
+            CustomerAccount? referredCustomer,
+            string referredPhoneRaw,
+            string referredDisplayName,
+            string source,
+            Guid? relatedBookingId,
+            string ipAddress)
+    {
+        if (string.IsNullOrWhiteSpace(referralCode))
+            return (false, null, null, null);
+
+        var settings = await GetOrCreateSettingsAsync(business.Id);
+        if (!settings.ReferralCouponsEnabled)
+            return (false, null, null, "Los cupones automáticos por referido están desactivados.");
+
+        var normalizedCode = referralCode.Trim().ToUpperInvariant();
+        var referrer = await _db.CustomerAccounts
+            .FirstOrDefaultAsync(c => c.BusinessId == business.Id && c.ReferralCode == normalizedCode && c.IsActive);
+
+        if (referrer is null)
+            return (false, null, null, "Código de referido no encontrado.");
+
+        var referredDigits = NormalizePhoneDigits(referredPhoneRaw);
+        var referrerDigits = NormalizePhoneDigits(referrer.Phone);
+
+        // 1. Bloquear auto-referido (mismo ID, mismo teléfono o mismo correo)
+        var isSelf =
+            (referredCustomer is not null && referredCustomer.Id == referrer.Id) ||
+            (!string.IsNullOrEmpty(referredDigits) && !string.IsNullOrEmpty(referrerDigits) && referredDigits == referrerDigits) ||
+            (referredCustomer is not null && string.Equals(referredCustomer.Email, referrer.Email, StringComparison.OrdinalIgnoreCase));
+
+        if (isSelf)
+        {
+            AddMovement(
+                businessId: business.Id,
+                couponId: null,
+                couponCode: normalizedCode,
+                customerId: referredCustomer?.Id ?? referrer.Id,
+                customerName: referredDisplayName,
+                movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                discountValue: null,
+                actorType: "customer",
+                actorUserId: referredCustomer?.Id,
+                actorName: referredDisplayName,
+                details: $"Intento de auto-referido bloqueado usando código {normalizedCode} ({source}).",
+                ipAddress: ipAddress,
+                isSuspicious: true,
+                severity: "warning",
+                anomalyReason: "Intento de auto-referido detectado (misma cuenta, correo o teléfono)."
+            );
+            await _db.SaveChangesAsync();
+            return (false, null, null, "No puedes usar tu propio código de referido.");
+        }
+
+        // 2. Evitar duplicado por cuenta referida o teléfono ya premiado
+        var alreadyGranted = await _db.CouponReferralGrants.AnyAsync(g =>
+            g.BusinessId == business.Id &&
+            ((referredCustomer != null && g.ReferredCustomerId == referredCustomer.Id) ||
+             (!string.IsNullOrEmpty(referredDigits) && g.ReferredPhoneDigits == referredDigits)));
+
+        if (alreadyGranted)
+        {
+            AddMovement(
+                businessId: business.Id,
+                couponId: null,
+                couponCode: normalizedCode,
+                customerId: referredCustomer?.Id,
+                customerName: referredDisplayName,
+                movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                discountValue: null,
+                actorType: "customer",
+                actorUserId: referredCustomer?.Id,
+                actorName: referredDisplayName,
+                details: $"Se bloqueó cupón duplicado de referido con código {normalizedCode} (teléfono o cuenta ya premiados).",
+                ipAddress: ipAddress,
+                isSuspicious: true,
+                severity: "warning",
+                anomalyReason: "Intento repetido de obtener cupón de referido con una cuenta o teléfono ya premiado."
+            );
+            await _db.SaveChangesAsync();
+            return (false, null, null, "Esta cuenta o teléfono ya recibió su cupón de referido.");
+        }
+
+        // 3. Detectar ráfaga inusual de referidos (mismo invitador o misma IP en últimas 24 h)
+        var last24h = DateTime.UtcNow.AddHours(-24);
+        var inviterRecentCount = await _db.CouponReferralGrants
+            .CountAsync(g => g.BusinessId == business.Id && g.ReferrerCustomerId == referrer.Id && g.CreatedAtUtc >= last24h);
+        var ipRecentCount = string.IsNullOrWhiteSpace(ipAddress)
+            ? 0
+            : await _db.CouponMovements.CountAsync(m =>
+                m.BusinessId == business.Id &&
+                m.MovementType == CouponMovementTypes.IssuedReferralInviter &&
+                m.IpAddress == ipAddress &&
+                m.CreatedAtUtc >= last24h);
+
+        var burstAnomaly = (inviterRecentCount >= 2 || ipRecentCount >= 2);
+        string? anomalyReason = null;
+        if (inviterRecentCount >= 2 && ipRecentCount >= 2)
+            anomalyReason = $"Ráfaga sospechosa: {referrer.FullName} acumula {inviterRecentCount + 1} referidos en 24h y coinciden múltiples registros desde la misma IP ({ipAddress}).";
+        else if (inviterRecentCount >= 2)
+            anomalyReason = $"Actividad inusual: {referrer.FullName} recibió {inviterRecentCount + 1} premios por referido en menos de 24 horas.";
+        else if (ipRecentCount >= 2)
+            anomalyReason = $"Múltiples referidos ({ipRecentCount + 1}) originados desde la misma dirección IP ({ipAddress}) en 24 horas.";
+
+        DateTime? expiresAt = settings.DefaultValidityDays > 0
+            ? DateTime.UtcNow.AddDays(settings.DefaultValidityDays)
+            : null;
+
+        // 4. Emitir cupón único para QUIEN INVITÓ
+        var inviterCoupon = await CreateCouponEntityAsync(
+            business: business,
+            customerAccountId: referrer.Id,
+            title: $"Cupón por invitar a {referredDisplayName}",
+            description: $"{settings.ReferrerDiscountPercent}% de descuento por traer un cliente referido ({normalizedCode}).",
+            discountValue: settings.ReferrerDiscountPercent,
+            sourceType: CouponSourceTypes.ReferralInviter,
+            relatedCustomerAccountId: referredCustomer?.Id,
+            relatedBookingId: relatedBookingId,
+            expiresAtUtc: expiresAt
+        );
+        _db.CustomerCoupons.Add(inviterCoupon);
+
+        AddMovement(
+            businessId: business.Id,
+            couponId: inviterCoupon.Id,
+            couponCode: inviterCoupon.Code,
+            customerId: referrer.Id,
+            customerName: referrer.FullName,
+            movementType: CouponMovementTypes.IssuedReferralInviter,
+            discountValue: inviterCoupon.DiscountValue,
+            actorType: "system",
+            actorUserId: referredCustomer?.Id,
+            actorName: "Sistema (Referidos)",
+            details: $"Cupón automático ({settings.ReferrerDiscountPercent}%) acreditado a {referrer.FullName} por referir a {referredDisplayName} ({source}).",
+            ipAddress: ipAddress,
+            isSuspicious: burstAnomaly,
+            severity: burstAnomaly ? "warning" : "info",
+            anomalyReason: anomalyReason
+        );
+
+        // 5. Emitir cupón único para EL REFERIDO (si tiene cuenta)
+        CustomerCoupon? referredCoupon = null;
+        if (referredCustomer is not null)
+        {
+            referredCoupon = await CreateCouponEntityAsync(
+                business: business,
+                customerAccountId: referredCustomer.Id,
+                title: "Cupón de bienvenida por referido",
+                description: $"{settings.ReferredDiscountPercent}% de descuento por unirte invitado por {referrer.FullName}.",
+                discountValue: settings.ReferredDiscountPercent,
+                sourceType: CouponSourceTypes.ReferralInvited,
+                relatedCustomerAccountId: referrer.Id,
+                relatedBookingId: relatedBookingId,
+                expiresAtUtc: expiresAt
+            );
+            _db.CustomerCoupons.Add(referredCoupon);
+
+            AddMovement(
+                businessId: business.Id,
+                couponId: referredCoupon.Id,
+                couponCode: referredCoupon.Code,
+                customerId: referredCustomer.Id,
+                customerName: referredCustomer.FullName,
+                movementType: CouponMovementTypes.IssuedReferralInvited,
+                discountValue: referredCoupon.DiscountValue,
+                actorType: "system",
+                actorUserId: referrer.Id,
+                actorName: "Sistema (Referidos)",
+                details: $"Cupón automático ({settings.ReferredDiscountPercent}%) acreditado a {referredCustomer.FullName} por código de {referrer.FullName} ({source}).",
+                ipAddress: ipAddress,
+                isSuspicious: burstAnomaly,
+                severity: burstAnomaly ? "warning" : "info",
+                anomalyReason: anomalyReason
+            );
+        }
+
+        _db.CouponReferralGrants.Add(new CouponReferralGrant
+        {
+            BusinessId = business.Id,
+            ReferrerCustomerId = referrer.Id,
+            ReferredCustomerId = referredCustomer?.Id,
+            ReferredPhoneDigits = referredDigits,
+            ReferrerCouponId = inviterCoupon.Id,
+            ReferredCouponId = referredCoupon?.Id,
+            Source = source,
+            CreatedAtUtc = DateTime.UtcNow,
+        });
+
+        await _db.SaveChangesAsync();
+
+        return (
+            true,
+            ToCouponDto(inviterCoupon),
+            referredCoupon is not null ? ToCouponDto(referredCoupon) : null,
+            null
+        );
+    }
+
+    /// <summary>
+    /// Emisión manual general de un cupón a cualquier cuenta (promoción, cortesía, VIP, compensación).
+    /// </summary>
+    public async Task<(bool Ok, string? Error, CustomerCouponDto? Coupon)> IssueManualCouponAsync(
+        Business business,
+        IssueManualCouponRequest req,
+        Guid? actorUserId,
+        string actorName,
+        string ipAddress)
+    {
+        var customer = await _db.CustomerAccounts
+            .FirstOrDefaultAsync(c => c.Id == req.CustomerAccountId && c.BusinessId == business.Id && c.IsActive);
+        if (customer is null)
+            return (false, "La cuenta de cliente no existe en este negocio.", null);
+
+        var pct = Math.Round(req.DiscountPercent, 2);
+        if (pct <= 0 || pct > 100)
+            return (false, "El porcentaje de descuento debe estar entre 1% y 100%.", null);
+
+        var settings = await GetOrCreateSettingsAsync(business.Id);
+        var validityDays = req.ValidityDays.HasValue
+            ? Math.Clamp(req.ValidityDays.Value, 0, 365)
+            : settings.DefaultValidityDays;
+        DateTime? expiresAt = validityDays > 0 ? DateTime.UtcNow.AddDays(validityDays) : null;
+
+        var title = string.IsNullOrWhiteSpace(req.Title) ? $"Cupón {pct:0.##}% de descuento" : req.Title.Trim();
+        var desc = string.IsNullOrWhiteSpace(req.Description)
+            ? $"Cupón emitido por el administrador ({pct:0.##}% OFF)."
+            : req.Description.Trim();
+
+        var coupon = await CreateCouponEntityAsync(
+            business: business,
+            customerAccountId: customer.Id,
+            title: title,
+            description: desc,
+            discountValue: pct,
+            sourceType: CouponSourceTypes.AdminManual,
+            relatedCustomerAccountId: null,
+            relatedBookingId: null,
+            expiresAtUtc: expiresAt
+        );
+        _db.CustomerCoupons.Add(coupon);
+
+        // Detectar anomalía si descuento >= 80% o más de 4 cupones manuales en 24h al mismo cliente
+        var last24h = DateTime.UtcNow.AddHours(-24);
+        var recentManualCount = await _db.CustomerCoupons.CountAsync(c =>
+            c.BusinessId == business.Id &&
+            c.CustomerAccountId == customer.Id &&
+            c.SourceType == CouponSourceTypes.AdminManual &&
+            c.CreatedAtUtc >= last24h);
+
+        var isSuspicious = pct >= 80 || recentManualCount >= 3;
+        string? anomaly = null;
+        if (pct >= 80)
+            anomaly = $"Cupón manual emitido con descuento inusualmente alto ({pct:0.##}%).";
+        else if (recentManualCount >= 3)
+            anomaly = $"Se emitieron {recentManualCount + 1} cupones manuales al mismo cliente en 24 horas.";
+
+        AddMovement(
+            businessId: business.Id,
+            couponId: coupon.Id,
+            couponCode: coupon.Code,
+            customerId: customer.Id,
+            customerName: customer.FullName,
+            movementType: CouponMovementTypes.IssuedManual,
+            discountValue: pct,
+            actorType: "admin",
+            actorUserId: actorUserId,
+            actorName: actorName,
+            details: $"Cupón manual '{title}' ({pct:0.##}%) emitido para {customer.FullName}.",
+            ipAddress: ipAddress,
+            isSuspicious: isSuspicious,
+            severity: isSuspicious ? "warning" : "info",
+            anomalyReason: anomaly
+        );
+
+        await _db.SaveChangesAsync();
+        return (true, null, ToCouponDto(coupon));
+    }
+
+    /// <summary>
+    /// Verifica o consume un cupón a partir del QR escaneado (o código manual).
+    /// Si consume=true, lo elimina de la bolsa activa atómicamente y registra auditoría.
+    /// Si es inválido, manipulado, de otro negocio o ya usado, registra alerta de movimiento extraño.
+    /// </summary>
+    public async Task<ScanCouponResultDto> ProcessScanAsync(
+        Guid businessId,
+        string rawInput,
+        bool consume,
+        bool isCameraScan,
+        Guid? actorUserId,
+        string actorName,
+        string ipAddress)
+    {
+        var input = (rawInput ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return new ScanCouponResultDto(false, "invalid", "Escanea un código QR o ingresa el código del cupón.", false, null, null, null, null, null, null, null, null, null, null);
+        }
+
+        // Serializar por negocio+input para impedir doble canje concurrente
+        var lockKey = $"{businessId}:{input.ToUpperInvariant()}";
+        var gate = RedeemLocks.GetOrAdd(lockKey, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+
+        try
+        {
+            var upperInput = input.ToUpperInvariant();
+            var coupon = await _db.CustomerCoupons
+                .Include(c => c.CustomerAccount)
+                .FirstOrDefaultAsync(c => c.QrToken == input || (c.BusinessId == businessId && c.Code == upperInput));
+
+            // 1. No existe o pertenece a otro negocio -> QR falso / manipulado -> ALERTA CRÍTICA
+            if (coupon is null || coupon.BusinessId != businessId)
+            {
+                var reason = coupon is not null
+                    ? "Intento de escanear un código QR perteneciente a otro negocio."
+                    : "Intento de escanear un código QR falso, manipulado o inexistente.";
+
+                AddMovement(
+                    businessId: businessId,
+                    couponId: null,
+                    couponCode: input.Length > 30 ? input[..30] : input,
+                    customerId: null,
+                    customerName: "Desconocido",
+                    movementType: CouponMovementTypes.ScanRejectedInvalid,
+                    discountValue: null,
+                    actorType: "admin",
+                    actorUserId: actorUserId,
+                    actorName: actorName,
+                    details: $"{reason} Entrada: {(input.Length > 60 ? input[..60] + "…" : input)}",
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "critical",
+                    anomalyReason: reason
+                );
+                await _db.SaveChangesAsync();
+
+                return new ScanCouponResultDto(false, "invalid", reason, true, reason, null, null, null, null, null, null, null, null, null);
+            }
+
+            // 2. Validar firma criptográfica del QR si fue escaneado como token QR
+            if (input == coupon.QrToken && !VerifyQrTokenSignature(coupon))
+            {
+                const string tamperReason = "Firma criptográfica del QR inválida: posible falsificación.";
+                AddMovement(
+                    businessId: businessId,
+                    couponId: coupon.Id,
+                    couponCode: coupon.Code,
+                    customerId: coupon.CustomerAccountId,
+                    customerName: coupon.CustomerAccount?.FullName ?? "Cliente",
+                    movementType: CouponMovementTypes.ScanRejectedInvalid,
+                    discountValue: coupon.DiscountValue,
+                    actorType: "admin",
+                    actorUserId: actorUserId,
+                    actorName: actorName,
+                    details: tamperReason,
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "critical",
+                    anomalyReason: tamperReason
+                );
+                await _db.SaveChangesAsync();
+
+                return new ScanCouponResultDto(false, "invalid", tamperReason, true, tamperReason, coupon.Id, coupon.Code, coupon.Title, coupon.DiscountValue, coupon.DiscountType, coupon.CustomerAccount?.FullName, coupon.CustomerAccount?.Phone, coupon.ExpiresAtUtc, coupon.RedeemedAtUtc);
+            }
+
+            var ownerName = coupon.CustomerAccount?.FullName ?? "Cliente";
+            var ownerPhone = coupon.CustomerAccount?.Phone ?? string.Empty;
+
+            // 3. Ya fue consumido anteriormente -> ALERTA CRÍTICA DE REUTILIZACIÓN
+            if (coupon.Status == CouponStatuses.Redeemed)
+            {
+                var usedAtStr = coupon.RedeemedAtUtc?.ToString("dd/MM/yyyy HH:mm") ?? "anteriormente";
+                var usedReason = $"Intento de reutilizar el cupón #{coupon.Code} (ya consumido el {usedAtStr} UTC).";
+
+                AddMovement(
+                    businessId: businessId,
+                    couponId: coupon.Id,
+                    couponCode: coupon.Code,
+                    customerId: coupon.CustomerAccountId,
+                    customerName: ownerName,
+                    movementType: CouponMovementTypes.ScanRejectedUsed,
+                    discountValue: coupon.DiscountValue,
+                    actorType: "admin",
+                    actorUserId: actorUserId,
+                    actorName: actorName,
+                    details: usedReason,
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "critical",
+                    anomalyReason: usedReason
+                );
+                await _db.SaveChangesAsync();
+
+                return new ScanCouponResultDto(false, "redeemed", usedReason, true, usedReason, coupon.Id, coupon.Code, coupon.Title, coupon.DiscountValue, coupon.DiscountType, ownerName, ownerPhone, coupon.ExpiresAtUtc, coupon.RedeemedAtUtc);
+            }
+
+            // 4. Anulado o vencido
+            if (coupon.Status == CouponStatuses.Revoked || (coupon.ExpiresAtUtc.HasValue && coupon.ExpiresAtUtc.Value < DateTime.UtcNow))
+            {
+                var expired = coupon.Status != CouponStatuses.Revoked;
+                if (expired && coupon.Status == CouponStatuses.Active)
+                    coupon.Status = CouponStatuses.Expired;
+
+                var reason = expired
+                    ? $"Intento de usar el cupón vencido #{coupon.Code}."
+                    : $"Intento de usar el cupón anulado #{coupon.Code}.";
+
+                AddMovement(
+                    businessId: businessId,
+                    couponId: coupon.Id,
+                    couponCode: coupon.Code,
+                    customerId: coupon.CustomerAccountId,
+                    customerName: ownerName,
+                    movementType: CouponMovementTypes.ScanRejectedExpired,
+                    discountValue: coupon.DiscountValue,
+                    actorType: "admin",
+                    actorUserId: actorUserId,
+                    actorName: actorName,
+                    details: reason,
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "warning",
+                    anomalyReason: reason
+                );
+                await _db.SaveChangesAsync();
+
+                return new ScanCouponResultDto(false, expired ? "expired" : "revoked", reason, true, reason, coupon.Id, coupon.Code, coupon.Title, coupon.DiscountValue, coupon.DiscountType, ownerName, ownerPhone, coupon.ExpiresAtUtc, coupon.RedeemedAtUtc);
+            }
+
+            // 5. Si solo es vista previa (verificar antes de confirmar), devolver OK sin consumir aún
+            if (!consume)
+            {
+                return new ScanCouponResultDto(
+                    true,
+                    "active",
+                    $"Cupón válido de {ownerName}: {coupon.DiscountValue:0.##}% de descuento.",
+                    false,
+                    null,
+                    coupon.Id,
+                    coupon.Code,
+                    coupon.Title,
+                    coupon.DiscountValue,
+                    coupon.DiscountType,
+                    ownerName,
+                    ownerPhone,
+                    coupon.ExpiresAtUtc,
+                    null
+                );
+            }
+
+            // 6. CONSUMIR Y ELIMINAR DE LA BOLSA ACTIVA DEL CLIENTE
+            var nowUtc = DateTime.UtcNow;
+            var last24h = nowUtc.AddHours(-24);
+            var customerRedeems24h = await _db.CustomerCoupons.CountAsync(c =>
+                c.BusinessId == businessId &&
+                c.CustomerAccountId == coupon.CustomerAccountId &&
+                c.Status == CouponStatuses.Redeemed &&
+                c.RedeemedAtUtc >= last24h);
+
+            var rapidRedeemAnomaly = customerRedeems24h >= 2;
+            var anomalyReason = rapidRedeemAnomaly
+                ? $"Múltiples canjes inusuales: {ownerName} consumió {customerRedeems24h + 1} cupones en menos de 24 horas."
+                : null;
+
+            coupon.Status = CouponStatuses.Redeemed;
+            coupon.RedeemedAtUtc = nowUtc;
+            coupon.RedeemedByUserId = actorUserId;
+
+            AddMovement(
+                businessId: businessId,
+                couponId: coupon.Id,
+                couponCode: coupon.Code,
+                customerId: coupon.CustomerAccountId,
+                customerName: ownerName,
+                movementType: isCameraScan ? CouponMovementTypes.RedeemedQr : CouponMovementTypes.RedeemedManual,
+                discountValue: coupon.DiscountValue,
+                actorType: "admin",
+                actorUserId: actorUserId,
+                actorName: actorName,
+                details: $"Cupón #{coupon.Code} ({coupon.DiscountValue:0.##}% OFF) consumido {(isCameraScan ? "por escaneo QR" : "por código manual")} y eliminado de la bolsa de {ownerName}.",
+                ipAddress: ipAddress,
+                isSuspicious: rapidRedeemAnomaly,
+                severity: rapidRedeemAnomaly ? "warning" : "info",
+                anomalyReason: anomalyReason
+            );
+
+            await _db.SaveChangesAsync();
+
+            return new ScanCouponResultDto(
+                true,
+                "redeemed",
+                $"¡Cupón #{coupon.Code} ({coupon.DiscountValue:0.##}% OFF) consumido y eliminado de la bolsa de {ownerName}!",
+                rapidRedeemAnomaly,
+                anomalyReason,
+                coupon.Id,
+                coupon.Code,
+                coupon.Title,
+                coupon.DiscountValue,
+                coupon.DiscountType,
+                ownerName,
+                ownerPhone,
+                coupon.ExpiresAtUtc,
+                nowUtc
+            );
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<(bool Ok, string? Error)> RevokeCouponAsync(
+        Guid businessId,
+        Guid couponId,
+        string? reason,
+        Guid? actorUserId,
+        string actorName,
+        string ipAddress)
+    {
+        var coupon = await _db.CustomerCoupons
+            .Include(c => c.CustomerAccount)
+            .FirstOrDefaultAsync(c => c.Id == couponId && c.BusinessId == businessId);
+        if (coupon is null) return (false, "Cupón no encontrado.");
+        if (coupon.Status != CouponStatuses.Active)
+            return (false, "Solo se pueden anular cupones activos.");
+
+        coupon.Status = CouponStatuses.Revoked;
+        coupon.RevokedAtUtc = DateTime.UtcNow;
+
+        var ownerName = coupon.CustomerAccount?.FullName ?? "Cliente";
+        var note = string.IsNullOrWhiteSpace(reason) ? "Anulado manualmente desde el panel admin." : reason.Trim();
+
+        AddMovement(
+            businessId: businessId,
+            couponId: coupon.Id,
+            couponCode: coupon.Code,
+            customerId: coupon.CustomerAccountId,
+            customerName: ownerName,
+            movementType: CouponMovementTypes.Revoked,
+            discountValue: coupon.DiscountValue,
+            actorType: "admin",
+            actorUserId: actorUserId,
+            actorName: actorName,
+            details: $"Cupón #{coupon.Code} ({coupon.DiscountValue:0.##}%) anulado de la bolsa de {ownerName}. Motivo: {note}",
+            ipAddress: ipAddress,
+            isSuspicious: false,
+            severity: "info",
+            anomalyReason: null
+        );
+
+        await _db.SaveChangesAsync();
+        return (true, null);
+    }
+
+    public async Task<List<CustomerCouponDto>> GetCustomerWalletAsync(Guid businessId, Guid customerAccountId)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var list = await _db.CustomerCoupons
+            .Where(c => c.BusinessId == businessId && c.CustomerAccountId == customerAccountId)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        var dirty = false;
+        foreach (var c in list)
+        {
+            if (c.Status == CouponStatuses.Active && c.ExpiresAtUtc.HasValue && c.ExpiresAtUtc.Value < nowUtc)
+            {
+                c.Status = CouponStatuses.Expired;
+                dirty = true;
+            }
+        }
+        if (dirty) await _db.SaveChangesAsync();
+
+        return list.Select(ToCouponDto).ToList();
+    }
+
+    public async Task<AdminCouponsOverviewDto> GetAdminOverviewAsync(Guid businessId)
+    {
+        var settings = await GetOrCreateSettingsAsync(businessId);
+        var nowUtc = DateTime.UtcNow;
+
+        var customers = await _db.CustomerAccounts
+            .AsNoTracking()
+            .Where(c => c.BusinessId == businessId)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        var allCoupons = await _db.CustomerCoupons
+            .Where(c => c.BusinessId == businessId)
+            .OrderByDescending(c => c.CreatedAtUtc)
+            .ToListAsync();
+
+        var dirty = false;
+        foreach (var c in allCoupons)
+        {
+            if (c.Status == CouponStatuses.Active && c.ExpiresAtUtc.HasValue && c.ExpiresAtUtc.Value < nowUtc)
+            {
+                c.Status = CouponStatuses.Expired;
+                dirty = true;
+            }
+        }
+        if (dirty) await _db.SaveChangesAsync();
+
+        var couponsByCustomer = allCoupons.GroupBy(c => c.CustomerAccountId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var wallets = customers.Select(cust =>
+        {
+            var custCoupons = couponsByCustomer.TryGetValue(cust.Id, out var list) ? list : new List<CustomerCoupon>();
+            return new AdminCustomerWalletDto(
+                cust.Id,
+                cust.FullName,
+                cust.Email,
+                cust.Phone,
+                cust.ReferralCode,
+                custCoupons.Count(c => c.Status == CouponStatuses.Active),
+                custCoupons.Count(c => c.Status == CouponStatuses.Redeemed),
+                custCoupons.Select(ToCouponDto).ToList()
+            );
+        })
+        .OrderByDescending(w => w.ActiveCouponsCount)
+        .ThenByDescending(w => w.Coupons.Count)
+        .ToList();
+
+        var recentMovements = await _db.CouponMovements
+            .AsNoTracking()
+            .Where(m => m.BusinessId == businessId)
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .Take(120)
+            .ToListAsync();
+
+        var activeAlerts = await _db.CouponMovements
+            .AsNoTracking()
+            .Where(m => m.BusinessId == businessId && m.IsSuspicious && m.AcknowledgedAtUtc == null)
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .Take(50)
+            .ToListAsync();
+
+        return new AdminCouponsOverviewDto(
+            ToSettingsDto(settings),
+            allCoupons.Count(c => c.Status == CouponStatuses.Active),
+            allCoupons.Count(c => c.Status == CouponStatuses.Redeemed),
+            activeAlerts.Count,
+            wallets,
+            recentMovements.Select(ToMovementDto).ToList(),
+            activeAlerts.Select(ToMovementDto).ToList()
+        );
+    }
+
+    public async Task<bool> AcknowledgeAlertAsync(Guid businessId, Guid movementId)
+    {
+        var mov = await _db.CouponMovements
+            .FirstOrDefaultAsync(m => m.Id == movementId && m.BusinessId == businessId && m.IsSuspicious);
+        if (mov is null) return false;
+        mov.AcknowledgedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<int> AcknowledgeAllAlertsAsync(Guid businessId)
+    {
+        var list = await _db.CouponMovements
+            .Where(m => m.BusinessId == businessId && m.IsSuspicious && m.AcknowledgedAtUtc == null)
+            .ToListAsync();
+        var now = DateTime.UtcNow;
+        foreach (var m in list) m.AcknowledgedAtUtc = now;
+        await _db.SaveChangesAsync();
+        return list.Count;
+    }
+
+    // ---------------- Helpers internos ----------------
+    private async Task<CustomerCoupon> CreateCouponEntityAsync(
+        Business business,
+        Guid customerAccountId,
+        string title,
+        string description,
+        decimal discountValue,
+        string sourceType,
+        Guid? relatedCustomerAccountId,
+        Guid? relatedBookingId,
+        DateTime? expiresAtUtc)
+    {
+        var couponId = Guid.NewGuid();
+        var code = await GenerateUniqueCouponCodeAsync(business);
+        var qrToken = BuildSignedQrToken(business.Id, couponId, customerAccountId);
+
+        return new CustomerCoupon
+        {
+            Id = couponId,
+            BusinessId = business.Id,
+            CustomerAccountId = customerAccountId,
+            Code = code,
+            QrToken = qrToken,
+            Title = title.Length > 140 ? title[..140] : title,
+            Description = description.Length > 300 ? description[..300] : description,
+            DiscountType = CouponDiscountTypes.Percent,
+            DiscountValue = discountValue,
+            SourceType = sourceType,
+            RelatedCustomerAccountId = relatedCustomerAccountId,
+            RelatedBookingId = relatedBookingId,
+            Status = CouponStatuses.Active,
+            ExpiresAtUtc = expiresAtUtc,
+            CreatedAtUtc = DateTime.UtcNow,
+        };
+    }
+
+    private async Task<string> GenerateUniqueCouponCodeAsync(Business business)
+    {
+        var prefix = new string(business.Slug.Where(char.IsLetterOrDigit).Take(4).ToArray()).ToUpperInvariant();
+        if (string.IsNullOrEmpty(prefix)) prefix = "CPN";
+
+        for (var attempt = 0; attempt < 25; attempt++)
+        {
+            var partA = RandomString(4);
+            var partB = RandomString(4);
+            var code = $"CPN-{prefix}-{partA}{partB}";
+            if (!await _db.CustomerCoupons.AnyAsync(c => c.BusinessId == business.Id && c.Code == code))
+                return code;
+        }
+        return $"CPN-{prefix}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
+    }
+
+    private string BuildSignedQrToken(Guid businessId, Guid couponId, Guid customerAccountId)
+    {
+        var nonce = Convert.ToHexString(RandomNumberGenerator.GetBytes(10)).ToLowerInvariant();
+        var sig = ComputeHmacHex($"{businessId:N}:{couponId:N}:{customerAccountId:N}:{nonce}");
+        return $"CPN1.{nonce}.{sig}";
+    }
+
+    private bool VerifyQrTokenSignature(CustomerCoupon coupon)
+    {
+        if (string.IsNullOrWhiteSpace(coupon.QrToken)) return false;
+        var parts = coupon.QrToken.Split('.');
+        if (parts.Length != 3 || parts[0] != "CPN1") return false;
+        var expected = ComputeHmacHex($"{coupon.BusinessId:N}:{coupon.Id:N}:{coupon.CustomerAccountId:N}:{parts[1]}");
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(expected),
+            Encoding.ASCII.GetBytes(parts[2]));
+    }
+
+    private string ComputeHmacHex(string data)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_hmacSecret));
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(data));
+        return Convert.ToHexString(hash)[..24].ToLowerInvariant();
+    }
+
+    private void AddMovement(
+        Guid businessId,
+        Guid? couponId,
+        string couponCode,
+        Guid? customerId,
+        string customerName,
+        string movementType,
+        decimal? discountValue,
+        string actorType,
+        Guid? actorUserId,
+        string actorName,
+        string details,
+        string ipAddress,
+        bool isSuspicious,
+        string severity,
+        string? anomalyReason)
+    {
+        _db.CouponMovements.Add(new CouponMovement
+        {
+            BusinessId = businessId,
+            CouponId = couponId,
+            CouponCode = (couponCode ?? string.Empty).Length > 32 ? couponCode![..32] : (couponCode ?? string.Empty),
+            CustomerAccountId = customerId,
+            CustomerNameSnapshot = (customerName ?? string.Empty).Length > 120 ? customerName![..120] : (customerName ?? string.Empty),
+            MovementType = movementType,
+            DiscountValue = discountValue,
+            ActorType = actorType,
+            ActorUserId = actorUserId,
+            ActorName = (actorName ?? string.Empty).Length > 120 ? actorName![..120] : (actorName ?? string.Empty),
+            Details = (details ?? string.Empty).Length > 500 ? details![..500] : (details ?? string.Empty),
+            IpAddress = (ipAddress ?? string.Empty).Length > 64 ? ipAddress![..64] : (ipAddress ?? string.Empty),
+            IsSuspicious = isSuspicious,
+            Severity = severity,
+            AnomalyReason = anomalyReason is not null && anomalyReason.Length > 300 ? anomalyReason[..300] : anomalyReason,
+            CreatedAtUtc = DateTime.UtcNow,
+        });
+    }
+
+    private static string RandomString(int length)
+    {
+        var bytes = RandomNumberGenerator.GetBytes(length);
+        var chars = new char[length];
+        for (var i = 0; i < length; i++)
+            chars[i] = CodeAlphabet[bytes[i] % CodeAlphabet.Length];
+        return new string(chars);
+    }
+
+    private static string NormalizePhoneDigits(string? raw)
+    {
+        var digits = new string((raw ?? string.Empty).Where(char.IsDigit).ToArray());
+        // Normalizar prefijos de país tomando últimos 8 dígitos si es móvil estándar (evita burlar con +53 vs local)
+        return digits.Length > 8 ? digits[^8..] : digits;
+    }
+
+    public static CouponSettingsDto ToSettingsDto(CouponSettings s) =>
+        new(s.ReferralCouponsEnabled, s.ReferrerDiscountPercent, s.ReferredDiscountPercent, s.DefaultValidityDays, s.UpdatedAtUtc);
+
+    public static CustomerCouponDto ToCouponDto(CustomerCoupon c) =>
+        new(c.Id, c.Code, c.QrToken, c.Title, c.Description, c.DiscountType, c.DiscountValue, c.SourceType, c.Status, c.ExpiresAtUtc, c.CreatedAtUtc, c.RedeemedAtUtc, c.RevokedAtUtc);
+
+    public static CouponMovementDto ToMovementDto(CouponMovement m) =>
+        new(m.Id, m.CouponId, m.CouponCode, m.CustomerAccountId, m.CustomerNameSnapshot, m.MovementType, m.DiscountValue, m.ActorType, m.ActorName, m.Details, m.IpAddress, m.IsSuspicious, m.Severity, m.AnomalyReason, m.AcknowledgedAtUtc, m.CreatedAtUtc);
+}

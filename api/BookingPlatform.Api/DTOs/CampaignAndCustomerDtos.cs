@@ -1,7 +1,7 @@
 namespace BookingPlatform.Api.DTOs;
 
 // ---------- Cuentas de clientes ----------
-public record CustomerRegisterRequest(string FullName, string Email, string Phone, string Password);
+public record CustomerRegisterRequest(string FullName, string Email, string Phone, string Password, string? ReferralCode = null);
 public record CustomerLoginRequest(string Email, string Password);
 
 public record CustomerProfileDto(
@@ -13,7 +13,12 @@ public record CustomerProfileDto(
     DateTime CreatedAtUtc
 );
 
-public record CustomerAuthResponse(string Token, DateTime ExpiresAtUtc, CustomerProfileDto Customer);
+public record CustomerAuthResponse(
+    string Token,
+    DateTime ExpiresAtUtc,
+    CustomerProfileDto Customer,
+    CustomerCouponDto? WelcomeCoupon = null
+);
 
 public record CustomerBookingDto(
     Guid Id,
@@ -30,7 +35,8 @@ public record CustomerBookingDto(
 public record CustomerMeResponse(
     CustomerProfileDto Customer,
     List<CustomerBookingDto> Bookings,
-    List<PublicCampaignDto> Campaigns
+    List<PublicCampaignDto> Campaigns,
+    List<CustomerCouponDto> Coupons
 );
 
 // ---------- Campañas (vista pública / cliente) ----------

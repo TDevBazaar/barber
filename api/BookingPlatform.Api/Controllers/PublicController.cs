@@ -15,12 +15,14 @@ public class PublicController : ControllerBase
     private readonly AppDbContext _db;
     private readonly BookingService _bookingService;
     private readonly CampaignService _campaigns;
+    private readonly CouponService _coupons;
 
-    public PublicController(AppDbContext db, BookingService bookingService, CampaignService campaigns)
+    public PublicController(AppDbContext db, BookingService bookingService, CampaignService campaigns, CouponService coupons)
     {
         _db = db;
         _bookingService = bookingService;
         _campaigns = campaigns;
+        _coupons = coupons;
     }
 
     [HttpGet("bootstrap")]
@@ -137,6 +139,7 @@ public class PublicController : ControllerBase
 
         var customerId = this.GetCustomerIdFor(business.Id);
         var campaigns = await _campaigns.GetPublicCampaignsAsync(business, customerId);
+        var couponSettings = await _coupons.GetOrCreateSettingsAsync(business.Id);
 
         return Ok(new PublicBootstrapResponse(
             ScheduleHelpers.ToPublicDto(business),
@@ -145,7 +148,12 @@ public class PublicController : ControllerBase
             busyByStaffAndDate,
             closedDates.OrderBy(d => d).ToList(),
             closedDatesByStaff,
-            campaigns
+            campaigns,
+            new PublicCouponPromoDto(
+                couponSettings.ReferralCouponsEnabled,
+                couponSettings.ReferrerDiscountPercent,
+                couponSettings.ReferredDiscountPercent
+            )
         ));
     }
 
@@ -199,7 +207,33 @@ public class PublicController : ControllerBase
                 existingBooking = result.Booking,
             });
 
-        return StatusCode(201, new { booking = result.Booking });
+        // Si la reserva incluye código de referido, acreditar automáticamente cupones (anti-duplicado)
+        CustomerCouponDto? earnedCoupon = null;
+        if (result.Booking is not null && !string.IsNullOrWhiteSpace(request.ReferralCode))
+        {
+            CustomerAccount? linkedCustomer = null;
+            if (customerId.HasValue)
+            {
+                linkedCustomer = await _db.CustomerAccounts
+                    .FirstOrDefaultAsync(c => c.Id == customerId.Value && c.BusinessId == business.Id && c.IsActive);
+            }
+            var fwd = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+            var ip = !string.IsNullOrWhiteSpace(fwd) ? fwd.Split(',')[0].Trim() : (HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
+
+            var (_, _, referredCoupon, _) = await _coupons.TryIssueReferralCouponsAsync(
+                business: business,
+                referralCode: request.ReferralCode,
+                referredCustomer: linkedCustomer,
+                referredPhoneRaw: result.Booking.ClientPhone,
+                referredDisplayName: result.Booking.ClientName,
+                source: "booking",
+                relatedBookingId: result.Booking.Id,
+                ipAddress: ip
+            );
+            earnedCoupon = referredCoupon;
+        }
+
+        return StatusCode(201, new { booking = result.Booking, earnedCoupon });
     }
 
     /// <summary>

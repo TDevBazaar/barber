@@ -21,14 +21,16 @@ public class CustomerAuthController : ControllerBase
     private readonly AppDbContext _db;
     private readonly JwtTokenService _jwt;
     private readonly CampaignService _campaigns;
+    private readonly CouponService _coupons;
 
     private static readonly char[] CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".ToCharArray();
 
-    public CustomerAuthController(AppDbContext db, JwtTokenService jwt, CampaignService campaigns)
+    public CustomerAuthController(AppDbContext db, JwtTokenService jwt, CampaignService campaigns, CouponService coupons)
     {
         _db = db;
         _jwt = jwt;
         _campaigns = campaigns;
+        _coupons = coupons;
     }
 
     [HttpPost("api/public/{slug}/customers/register")]
@@ -51,6 +53,15 @@ public class CustomerAuthController : ControllerBase
         if (await _db.CustomerAccounts.AnyAsync(c => c.BusinessId == business.Id && c.Email == email))
             return Conflict(new { error = "Ya existe una cuenta con ese correo. Inicia sesión." });
 
+        var referralCode = string.IsNullOrWhiteSpace(req.ReferralCode) ? null : req.ReferralCode.Trim().ToUpperInvariant();
+        if (referralCode is not null)
+        {
+            var refExists = await _db.CustomerAccounts.AsNoTracking()
+                .AnyAsync(c => c.BusinessId == business.Id && c.ReferralCode == referralCode && c.IsActive);
+            if (!refExists)
+                return BadRequest(new { error = "El código de referido ingresado no existe en este negocio." });
+        }
+
         var customer = new CustomerAccount
         {
             BusinessId = business.Id,
@@ -64,8 +75,27 @@ public class CustomerAuthController : ControllerBase
         _db.CustomerAccounts.Add(customer);
         await _db.SaveChangesAsync();
 
+        // Si se registró con código de referido, emitir cupón automático al referido Y a quien lo invitó
+        CustomerCouponDto? welcomeCoupon = null;
+        if (referralCode is not null)
+        {
+            var fwd = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+            var ip = !string.IsNullOrWhiteSpace(fwd) ? fwd.Split(',')[0].Trim() : (HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
+            var (_, _, referredCoupon, _) = await _coupons.TryIssueReferralCouponsAsync(
+                business: business,
+                referralCode: referralCode,
+                referredCustomer: customer,
+                referredPhoneRaw: phone,
+                referredDisplayName: name,
+                source: "register",
+                relatedBookingId: null,
+                ipAddress: ip
+            );
+            welcomeCoupon = referredCoupon;
+        }
+
         var (token, exp) = _jwt.GenerateCustomerToken(customer, business);
-        return StatusCode(201, new CustomerAuthResponse(token, exp, ToProfile(customer)));
+        return StatusCode(201, new CustomerAuthResponse(token, exp, ToProfile(customer), welcomeCoupon));
     }
 
     [HttpPost("api/public/{slug}/customers/login")]
@@ -105,6 +135,7 @@ public class CustomerAuthController : ControllerBase
             .ToListAsync();
 
         var campaigns = await _campaigns.GetPublicCampaignsAsync(business, customer.Id);
+        var coupons = await _coupons.GetCustomerWalletAsync(business.Id, customer.Id);
 
         return Ok(new CustomerMeResponse(
             ToProfile(customer),
@@ -119,8 +150,20 @@ public class CustomerAuthController : ControllerBase
                 b.StaffNameSnapshot,
                 b.Status
             )).ToList(),
-            campaigns
+            campaigns,
+            coupons
         ));
+    }
+
+    [Authorize(Roles = JwtTokenService.CustomerRole)]
+    [HttpGet("api/customer/coupons")]
+    public async Task<IActionResult> MyCoupons()
+    {
+        var (customer, business) = await GetCurrentCustomer();
+        if (customer is null || business is null) return Unauthorized(new { error = "Sesión no válida." });
+
+        var coupons = await _coupons.GetCustomerWalletAsync(business.Id, customer.Id);
+        return Ok(new { coupons });
     }
 
     [Authorize(Roles = JwtTokenService.CustomerRole)]

@@ -1033,6 +1033,379 @@
   margin-right: 4px;
 }
 
+/* ==========================================================================
+   CUPONES, ESCÁNER QR Y AUDITORÍA DE MOVIMIENTOS EXTRAÑOS
+   ========================================================================== */
+.tab-alert-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #C43E32;
+  box-shadow: 0 0 0 3px rgba(196, 62, 50, 0.22);
+  flex-shrink: 0;
+}
+
+.anomaly-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border-radius: var(--radius-md);
+  background-color: rgba(180, 75, 62, 0.10);
+  border: 1px solid rgba(180, 75, 62, 0.42);
+  color: #7D271E;
+}
+
+.anomaly-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.anomaly-banner-copy strong {
+  font-size: 0.92rem;
+}
+
+.anomaly-banner-copy span {
+  font-size: 0.8rem;
+  color: #9A3B30;
+}
+
+.anomaly-card {
+  border-color: rgba(180, 75, 62, 0.45);
+  background-color: rgba(180, 75, 62, 0.04);
+  margin-bottom: 20px;
+}
+
+.anomaly-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.coupons-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.coupon-mini-kpis {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.coupon-mini-kpi {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.coupon-mini-kpi span {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+}
+
+.coupon-mini-kpi strong {
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.coupon-mini-kpi.is-alert {
+  border-color: rgba(180, 75, 62, 0.35);
+  background-color: rgba(180, 75, 62, 0.08);
+}
+
+.coupon-mini-kpi.is-alert strong {
+  color: #9A3B30;
+}
+
+.settings-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.wallets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wallet-account-card {
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wallet-account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wallet-account-info strong {
+  display: block;
+  font-size: 0.96rem;
+}
+
+.wallet-account-info span {
+  font-size: 0.8rem;
+  color: var(--ink-secondary);
+}
+
+.wallet-account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.wallet-coupons-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+
+.admin-coupon-pill-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-coupon-pill-card.is-inactive {
+  opacity: 0.62;
+  background-color: rgba(255, 255, 255, 0.55);
+}
+
+.admin-coupon-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-coupon-pct {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--accent-deep);
+}
+
+.admin-coupon-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.admin-coupon-sub {
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+}
+
+.admin-coupon-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.movements-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.movement-row {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.movement-row.is-suspicious {
+  border-color: rgba(180, 75, 62, 0.55);
+  background-color: rgba(180, 75, 62, 0.08);
+}
+
+.movement-row.is-critical {
+  border-color: #C43E32;
+  background-color: rgba(196, 62, 50, 0.12);
+}
+
+.movement-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.movement-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.movement-details {
+  font-size: 0.84rem;
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+.movement-anomaly-note {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #9A3B30;
+}
+
+.movement-meta {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+/* Escáner QR con cámara */
+.qr-camera-box {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 320px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: #111111;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qr-reticle {
+  position: absolute;
+  width: 190px;
+  height: 190px;
+  border: 2px solid rgba(226, 195, 145, 0.85);
+  border-radius: 16px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.qr-reticle span {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  background: #E2C391;
+  box-shadow: 0 0 10px #E2C391;
+  animation: qrScanLine 2.1s ease-in-out infinite;
+}
+
+@keyframes qrScanLine {
+  0%, 100% { top: 10%; }
+  50% { top: 88%; }
+}
+
+.qr-camera-status {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(17, 17, 17, 0.78);
+  color: #F6F4F0;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.qr-manual-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.qr-manual-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.qr-scan-result {
+  padding: 16px 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qr-scan-result.is-valid {
+  border-color: rgba(46, 125, 79, 0.55);
+  background-color: rgba(46, 125, 79, 0.09);
+}
+
+.qr-scan-result.is-invalid {
+  border-color: #C43E32;
+  background-color: rgba(196, 62, 50, 0.10);
+}
+
+.qr-scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 1024px) {
+  .coupons-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .qr-manual-row {
+    flex-direction: column;
+  }
+  .qr-scan-actions .btn {
+    width: 100%;
+  }
+}
+
 /* Toast */
 .admin-toast {
   position: fixed;

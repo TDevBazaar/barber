@@ -41,6 +41,7 @@ builder.Services.AddHttpClient("WebPush", client =>
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<CampaignService>();
+builder.Services.AddScoped<CouponService>();
 builder.Services.AddSingleton<PushNotificationService>();
 builder.Services.AddHostedService<BookingReminderHostedService>();
 
