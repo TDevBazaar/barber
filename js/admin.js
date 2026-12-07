@@ -122,6 +122,18 @@
     issueCouponError: document.getElementById('issueCouponError'),
     issueCouponSubmitBtn: document.getElementById('issueCouponSubmitBtn'),
 
+    infractionModal: document.getElementById('infractionModal'),
+    infractionModalDesc: document.getElementById('infractionModalDesc'),
+    infractionForm: document.getElementById('infractionForm'),
+    infBookingId: document.getElementById('infBookingId'),
+    infCustomerId: document.getElementById('infCustomerId'),
+    infCampaignSelect: document.getElementById('infCampaignSelect'),
+    infReasonSelect: document.getElementById('infReasonSelect'),
+    infCancelBookingRow: document.getElementById('infCancelBookingRow'),
+    infCancelBookingCheck: document.getElementById('infCancelBookingCheck'),
+    infractionFormError: document.getElementById('infractionFormError'),
+    infractionSubmitBtn: document.getElementById('infractionSubmitBtn'),
+
     adminCampaignsList: document.getElementById('adminCampaignsList'),
     openNewCampaignBtn: document.getElementById('openNewCampaignBtn'),
     campaignModal: document.getElementById('campaignModal'),
@@ -431,6 +443,9 @@
       const waMsg = `Hola ${b.clientName}, te escribimos de ${state.business.name}. Confirmamos tu cita (${b.serviceName}) para el ${formatIsoPretty(b.date)} a las ${API.formatTime12h(b.startTime)} con ${b.staffName}.`;
       const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}` : null;
 
+      const isSameDayClientCancel = Boolean(b.notes && b.notes.includes('Cancelada por cliente el mismo día'));
+      const canApplyInfraction = Boolean(b.customerAccountId && state.campaigns.length > 0);
+
       return `
         <article class="booking-item ${b.status === 'cancelled' ? 'is-cancelled' : ''}">
           <div class="booking-when">
@@ -443,6 +458,7 @@
             <div class="booking-client-row">
               <h3 class="booking-client-name">${escapeHtml(b.clientName)}</h3>
               <span class="status-badge status-${escapeHtml(b.status)}">${STATUS_LABELS[b.status] || b.status}</span>
+              ${isSameDayClientCancel ? '<span class="mini-pill mini-pill-danger">⚠ Canceló mismo día</span>' : ''}
               ${b.customerAccountId ? '<span class="mini-pill mini-pill-accent">Con cuenta</span>' : ''}
               ${state.staff.length >= 2 ? `<span class="staff-chip-inline">${escapeHtml(b.staffName)}</span>` : ''}
             </div>
@@ -460,6 +476,7 @@
             ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="action-chip action-chip-wa">WhatsApp</a>` : ''}
             ${b.status === 'pending' ? `<button type="button" class="action-chip action-chip-primary" data-status-action="confirmed" data-id="${b.id}">Confirmar</button>` : ''}
             ${(b.status === 'pending' || b.status === 'confirmed') ? `<button type="button" class="action-chip" data-status-action="completed" data-id="${b.id}">Completar</button>` : ''}
+            ${canApplyInfraction ? `<button type="button" class="action-chip action-chip-danger" data-booking-infraction="${b.id}">-1 Infracción</button>` : ''}
             ${b.status !== 'cancelled' ? `<button type="button" class="action-chip action-chip-danger" data-status-action="cancelled" data-id="${b.id}">Cancelar</button>` : ''}
             <button type="button" class="action-chip action-chip-danger" data-delete-booking="${b.id}">Eliminar</button>
           </div>
@@ -642,6 +659,10 @@
               <span class="standing-score mono">${escapeHtml(scoreStr)}</span>
               ${r.goalReached ? '<span class="mini-pill mini-pill-green">Ganador / Meta</span>' : ''}
               ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="action-chip action-chip-wa">WhatsApp</a>` : ''}
+              <button type="button" class="action-chip action-chip-danger"
+                data-campaign-infraction="${c.id}" data-customer-id="${r.customerId}" data-customer-name="${escapeHtml(r.fullName)}">
+                -1 Infracción
+              </button>
               <button type="button" class="action-chip ${r.rewardClaimed ? '' : 'action-chip-primary'}"
                 data-toggle-claim="${c.id}" data-customer-id="${r.customerId}" data-next-claimed="${!r.rewardClaimed}">
                 ${r.rewardClaimed ? 'Premio entregado ✓' : 'Entregar premio'}
@@ -1167,18 +1188,23 @@
 
     el.bonusSubmitBtn.disabled = true;
     try {
+      const amountVal = parseFloat(el.bonusAmountInput.value);
+      if (!amountVal) {
+        showToast('Ingresa una cantidad distinta de 0 (ej. 1 o -1).');
+        return;
+      }
       await API.addCampaignBonus(state.token, cid, {
         customerAccountId: custId,
-        amount: parseFloat(el.bonusAmountInput.value) || 1,
-        note: el.bonusNoteInput.value.trim() || 'Crédito presencial',
+        amount: amountVal,
+        note: el.bonusNoteInput.value.trim() || (amountVal < 0 ? 'Infracción aplicada por admin' : 'Crédito presencial'),
       });
       el.bonusNoteInput.value = '';
       state.campaigns = await API.getCampaigns(state.token);
       renderAll();
       await openStandingsModal(cid);
-      showToast('Crédito registrado en el ranking');
+      showToast(amountVal < 0 ? `${amountVal} punto(s) de infracción descontados` : 'Crédito registrado en el ranking');
     } catch (err) {
-      showToast(err.message || 'No se pudo acreditar');
+      showToast(err.message || 'No se pudo aplicar el ajuste');
     } finally {
       el.bonusSubmitBtn.disabled = false;
     }
@@ -1963,6 +1989,99 @@
       } catch (err) {
         showToast(err.message || 'No se pudo actualizar la alerta.');
       }
+      return;
+    }
+
+    // Descontar -1 punto de infracción directo desde el ranking de campaña
+    const cmpInfBtn = event.target.closest('[data-campaign-infraction]');
+    if (cmpInfBtn) {
+      const cid = cmpInfBtn.getAttribute('data-campaign-infraction');
+      const custId = cmpInfBtn.getAttribute('data-customer-id');
+      const custName = cmpInfBtn.getAttribute('data-customer-name') || 'este cliente';
+      const note = prompt(
+        `¿Restar -1 punto de infracción a ${custName} en esta campaña?\nMotivo:`,
+        'Infracción: cancelación mismo día o tardanza >10 min (-1 pt)'
+      );
+      if (note === null) return;
+      cmpInfBtn.disabled = true;
+      try {
+        await API.addCampaignBonus(state.token, cid, {
+          customerAccountId: custId,
+          amount: -1,
+          note: note.trim() || 'Infracción (-1 pt)',
+        });
+        state.campaigns = await API.getCampaigns(state.token);
+        renderAll();
+        await openStandingsModal(cid);
+        showToast(`-1 punto de infracción aplicado a ${custName}`);
+      } catch (err) {
+        showToast(err.message || 'No se pudo descontar el punto.');
+      }
+      return;
+    }
+
+    // Descontar -1 punto de infracción desde una cita en la pestaña Citas
+    const bookingInfBtn = event.target.closest('[data-booking-infraction]');
+    if (bookingInfBtn) {
+      const bid = bookingInfBtn.getAttribute('data-booking-infraction');
+      const booking = state.bookings.find((x) => x.id === bid);
+      if (!booking || !booking.customerAccountId) return;
+
+      const eligibleCampaigns = state.campaigns.filter((c) => c.status === 'active');
+      const list = eligibleCampaigns.length > 0 ? eligibleCampaigns : state.campaigns;
+      if (list.length === 0) {
+        showToast('No hay campañas disponibles para descontar puntos.');
+        return;
+      }
+
+      el.infBookingId.value = booking.id;
+      el.infCustomerId.value = booking.customerAccountId;
+      el.infractionModalDesc.textContent = `Cliente: ${booking.clientName} · Cita #${booking.code} (${formatIsoPretty(booking.date)} ${API.formatTime12h(booking.startTime)}). Se descontará -1 punto normal en la campaña elegida.`;
+      el.infCampaignSelect.innerHTML = list.map((c) => `
+        <option value="${c.id}">${escapeHtml(c.title)} (${c.status === 'active' ? 'Activa' : c.status})</option>
+      `).join('');
+
+      const wasSameDayCancel = Boolean(booking.notes && booking.notes.includes('Cancelada por cliente el mismo día'));
+      el.infReasonSelect.selectedIndex = wasSameDayCancel ? 0 : 1;
+
+      const isStillOpen = booking.status === 'pending' || booking.status === 'confirmed';
+      el.infCancelBookingRow.hidden = !isStillOpen;
+      el.infCancelBookingCheck.checked = isStillOpen && !wasSameDayCancel;
+      el.infractionFormError.textContent = '';
+      openModal('infractionModal');
+    }
+  });
+
+  el.infractionForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bid = el.infBookingId.value;
+    const custId = el.infCustomerId.value;
+    const cid = el.infCampaignSelect.value;
+    if (!custId || !cid) return;
+
+    el.infractionFormError.textContent = '';
+    setLoading(el.infractionSubmitBtn, true, 'Aplicando…', 'Aplicar -1 punto de infracción');
+    try {
+      await API.addCampaignBonus(state.token, cid, {
+        customerAccountId: custId,
+        amount: -1,
+        note: el.infReasonSelect.value || 'Infracción (-1 pt)',
+      });
+
+      if (bid && !el.infCancelBookingRow.hidden && el.infCancelBookingCheck.checked) {
+        const updated = await API.updateBookingStatus(state.token, bid, 'cancelled');
+        const idx = state.bookings.findIndex((b) => b.id === bid);
+        if (idx >= 0) state.bookings[idx] = updated;
+      }
+
+      state.campaigns = await API.getCampaigns(state.token);
+      renderAll();
+      closeModal('infractionModal');
+      showToast('Infracción aplicada (-1 punto en campaña)');
+    } catch (err) {
+      el.infractionFormError.textContent = err.message || 'No se pudo aplicar la infracción.';
+    } finally {
+      setLoading(el.infractionSubmitBtn, false, 'Aplicando…', 'Aplicar -1 punto de infracción');
     }
   });
 

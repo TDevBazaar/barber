@@ -2900,6 +2900,155 @@ fieldset {
   }
 }
 
+/* Políticas de puntualidad y flujo de cancelación del cliente */
+.ticket-policy-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(182, 143, 89, 0.11);
+  border: 1px solid rgba(226, 195, 145, 0.28);
+  font-size: 0.76rem;
+  color: var(--ink-inverse-muted);
+  line-height: 1.45;
+}
+
+.ticket-policy-box strong {
+  color: #E8CDA0;
+}
+
+.active-policy-warning {
+  padding: 14px 16px;
+  margin-bottom: 20px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(180, 75, 62, 0.14);
+  border: 1px solid rgba(229, 134, 122, 0.34);
+}
+
+.active-policy-eyebrow {
+  display: block;
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  color: #F4B4AC;
+  margin-bottom: 6px;
+}
+
+.active-policy-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: rgba(246, 244, 240, 0.86);
+  line-height: 1.48;
+}
+
+.active-policy-list strong {
+  color: #FFFFFF;
+}
+
+.btn-danger-outline-light {
+  background: rgba(180, 75, 62, 0.14);
+  border-color: rgba(244, 180, 172, 0.45);
+  color: #FAD3CE;
+}
+
+.btn-danger-outline-light:hover {
+  background: rgba(180, 75, 62, 0.30);
+  border-color: #F4B4AC;
+  color: #FFFFFF;
+}
+
+.btn-danger {
+  background-color: #A63A2E;
+  border-color: #A63A2E;
+  color: #FFFFFF;
+  padding: 13px 20px;
+}
+
+.btn-danger:hover {
+  background-color: #8E2E24;
+  border-color: #8E2E24;
+}
+
+.modal-policy-note {
+  padding: 11px 14px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(180, 75, 62, 0.08);
+  border: 1px solid rgba(180, 75, 62, 0.25);
+  font-size: 0.78rem;
+  color: #7D271E;
+  line-height: 1.48;
+}
+
+.cancel-sameday-banner {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.cancel-sameday-banner.is-danger {
+  background-color: rgba(180, 75, 62, 0.12);
+  border: 1px solid rgba(180, 75, 62, 0.48);
+  color: #7D271E;
+}
+
+.cancel-sameday-banner.is-safe {
+  background-color: rgba(46, 125, 79, 0.10);
+  border: 1px solid rgba(46, 125, 79, 0.34);
+  color: #1F5B38;
+}
+
+.cancel-rules-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: 16px;
+}
+
+.cancel-rules-title {
+  display: block;
+  font-size: 0.66rem;
+  letter-spacing: 0.14em;
+  color: var(--accent-deep);
+  margin-bottom: 8px;
+}
+
+.cancel-rules-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.81rem;
+  color: var(--ink-secondary);
+  line-height: 1.48;
+}
+
+.cancel-rules-list strong {
+  color: var(--ink-primary);
+}
+
+.cancel-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@media (max-width: 480px) {
+  .cancel-modal-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Notificación Toast flotante */
 .site-toast {
   position: fixed;

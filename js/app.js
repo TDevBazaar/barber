@@ -96,6 +96,18 @@
     activeBookingDetails: document.getElementById('activeBookingDetails'),
     activeBookingWaBtn: document.getElementById('activeBookingWaBtn'),
     activeBookingReceiptBtn: document.getElementById('activeBookingReceiptBtn'),
+    activeCancelBookingBtn: document.getElementById('activeCancelBookingBtn'),
+    cancelBookingModal: document.getElementById('cancelBookingModal'),
+    closeCancelModalBtn: document.getElementById('closeCancelModalBtn'),
+    cancelBookingSummary: document.getElementById('cancelBookingSummary'),
+    cancelSameDayBanner: document.getElementById('cancelSameDayBanner'),
+    cancelBookingForm: document.getElementById('cancelBookingForm'),
+    cancelPhoneField: document.getElementById('cancelPhoneField'),
+    cancelPhoneInput: document.getElementById('cancelPhoneInput'),
+    cancelReasonInput: document.getElementById('cancelReasonInput'),
+    cancelBookingError: document.getElementById('cancelBookingError'),
+    cancelKeepBtn: document.getElementById('cancelKeepBtn'),
+    confirmCancelBookingBtn: document.getElementById('confirmCancelBookingBtn'),
     activePushBox: document.getElementById('activePushBox'),
     activePushStatus: document.getElementById('activePushStatus'),
     activePushHint: document.getElementById('activePushHint'),
@@ -2881,6 +2893,83 @@
     if (state.activeBooking) openConfirmationModal(state.activeBooking);
   });
 
+  function openCancelBookingModal() {
+    const b = state.activeBooking;
+    if (!b) return;
+    const todayIso = API.toIsoDate(new Date());
+    const isSameDay = b.date === todayIso;
+    const datePretty = formatDateDisplay(API.parseIsoDate(b.date));
+    const timePretty = API.formatTime12h(b.startTime);
+
+    if (el.cancelBookingSummary) {
+      el.cancelBookingSummary.innerHTML = `Cita <strong>#${escapeHtml(b.code)}</strong> · ${escapeHtml(b.serviceName)} · <strong class="mono">${escapeHtml(datePretty)} (${escapeHtml(timePretty)})</strong>`;
+    }
+
+    if (el.cancelSameDayBanner) {
+      el.cancelSameDayBanner.classList.toggle('is-danger', isSameDay);
+      el.cancelSameDayBanner.classList.toggle('is-safe', !isSameDay);
+      el.cancelSameDayBanner.innerHTML = isSameDay
+        ? '<strong>⚠ Atención: estás cancelando el MISMO DÍA de tu cita.</strong><br/>Esta cancelación conlleva <strong>1 punto de infracción (-1 punto en campaña)</strong>, aplicado por el administrador.'
+        : '<strong>✓ Cancelación con anticipación (sin penalización).</strong><br/>Como todavía no es el día de tu cita, puedes cancelar sin perder puntos en campañas.';
+    }
+
+    const needsPhoneCheck = !state.customerToken && !(b.clientPhone && String(b.clientPhone).replace(/[^\d]/g, '').length >= 6);
+    if (el.cancelPhoneField) el.cancelPhoneField.hidden = !needsPhoneCheck;
+    if (el.cancelPhoneInput) el.cancelPhoneInput.value = '';
+    if (el.cancelReasonInput) el.cancelReasonInput.value = '';
+    if (el.cancelBookingError) el.cancelBookingError.textContent = '';
+
+    const lbl = el.confirmCancelBookingBtn?.querySelector('.btn-label');
+    if (lbl) lbl.textContent = isSameDay ? 'Entiendo, cancelar hoy' : 'Sí, cancelar mi cita';
+
+    openModalEl(el.cancelBookingModal);
+  }
+
+  el.activeCancelBookingBtn?.addEventListener('click', openCancelBookingModal);
+  el.closeCancelModalBtn?.addEventListener('click', () => closeModalEl(el.cancelBookingModal));
+  el.cancelKeepBtn?.addEventListener('click', () => closeModalEl(el.cancelBookingModal));
+
+  el.cancelBookingForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const b = state.activeBooking;
+    if (!b || !b.code) return;
+
+    const phoneToSend = (el.cancelPhoneInput && !el.cancelPhoneField.hidden ? el.cancelPhoneInput.value.trim() : '')
+      || b.clientPhone
+      || (state.customer && state.customer.phone)
+      || '';
+    const reason = (el.cancelReasonInput?.value || '').trim() || null;
+
+    if (el.cancelBookingError) el.cancelBookingError.textContent = '';
+    el.confirmCancelBookingBtn.disabled = true;
+    const lbl = el.confirmCancelBookingBtn.querySelector('.btn-label');
+    if (lbl) lbl.textContent = 'Cancelando…';
+
+    try {
+      const res = await API.cancelPublicBooking(
+        CONFIG.TENANT_SLUG,
+        b.code,
+        { clientPhone: phoneToSend || null, reason },
+        state.customerToken || null
+      );
+      closeModalEl(el.cancelBookingModal);
+      savePushMeta('', '');
+      clearActiveBooking();
+      showSiteToast(res.message || `Cita #${b.code} cancelada.`);
+      await loadBootstrap(false);
+      if (state.customerToken) await syncCustomerSession();
+    } catch (err) {
+      if (el.cancelBookingError) el.cancelBookingError.textContent = err.message || 'No se pudo cancelar la cita.';
+      if (err && err.status === 403 && el.cancelPhoneField) {
+        el.cancelPhoneField.hidden = false;
+        el.cancelPhoneInput?.focus();
+      }
+    } finally {
+      el.confirmCancelBookingBtn.disabled = false;
+      if (lbl) lbl.textContent = 'Sí, cancelar mi cita';
+    }
+  });
+
   el.activePushEnableBtn?.addEventListener('click', () => {
     if (state.activeBooking) enableMobilePushReminders(state.activeBooking);
   });
@@ -2937,7 +3026,7 @@
     closeModalEl(el.quickEditModal);
     state.quickEditField = null;
   });
-  [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal].forEach((m) => {
+  [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal, el.cancelBookingModal].forEach((m) => {
     m?.addEventListener('click', (e) => {
       if (e.target === m) {
         closeModalEl(m);
@@ -2947,7 +3036,7 @@
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal].forEach((m) => {
+    [el.bookingModal, el.customerAuthModal, el.customerProfileModal, el.quickEditModal, el.couponQrModal, el.cancelBookingModal].forEach((m) => {
       if (m?.classList.contains('is-open')) {
         closeModalEl(m);
         if (m === el.quickEditModal) state.quickEditField = null;

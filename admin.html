@@ -862,14 +862,14 @@
       <h3 class="modal-title" id="standingsModalTitle">Participantes</h3>
       <p class="modal-desc" id="standingsModalMeta">—</p>
 
-      <!-- Registro presencial rápido (+1 Acompañante / Bono manual) -->
+      <!-- Ajuste presencial rápido (+1 acompañante / -1 infracción) -->
       <form id="campaignBonusForm" class="bonus-inline-bar">
         <input type="hidden" id="bonusCampaignId" />
         <div class="bonus-inline-fields">
           <select id="bonusCustomerSelect" class="field-input" required></select>
-          <input type="number" id="bonusAmountInput" class="field-input mono" value="1" min="1" step="1" style="max-width:95px;" />
-          <input type="text" id="bonusNoteInput" class="field-input" placeholder="Ej. Vino acompañado al local" />
-          <button type="submit" class="btn btn-primary btn-sm" id="bonusSubmitBtn">+ Acreditar</button>
+          <input type="number" id="bonusAmountInput" class="field-input mono" value="1" step="1" style="max-width:95px;" title="Usa positivo para sumar o negativo (ej. -1) para infracción" />
+          <input type="text" id="bonusNoteInput" class="field-input" placeholder="Ej. Vino acompañado / -1 Infracción mismo día" />
+          <button type="submit" class="btn btn-primary btn-sm" id="bonusSubmitBtn">Aplicar (+/-)</button>
         </div>
       </form>
 
@@ -939,6 +939,43 @@
         <span class="field-error" id="issueCouponError"></span>
         <button type="submit" class="btn btn-primary btn-block" id="issueCouponSubmitBtn">
           <span class="btn-label">Emitir cupón único con QR</span>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: APLICAR -1 PUNTO DE INFRACCIÓN EN CAMPAÑA -->
+  <div class="modal-backdrop" id="infractionModal" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card modal-card-wide">
+      <button type="button" class="modal-close" data-close-modal="infractionModal" aria-label="Cerrar">✕</button>
+      <span class="modal-eyebrow mono" style="color:#9A3B30;">INFRACCIÓN · -1 PUNTO EN CAMPAÑA</span>
+      <h3 class="modal-title">Descontar 1 punto de campaña</h3>
+      <p class="modal-desc" id="infractionModalDesc">
+        Aplica -1 punto sobre los puntos normales de la campaña elegida (sin crear puntaje separado).
+      </p>
+      <form id="infractionForm" class="stack-fields">
+        <input type="hidden" id="infBookingId" />
+        <input type="hidden" id="infCustomerId" />
+        <div class="field">
+          <label for="infCampaignSelect" class="field-label">Campaña a descontar (-1 punto)</label>
+          <select id="infCampaignSelect" class="field-input" required></select>
+        </div>
+        <div class="field">
+          <label for="infReasonSelect" class="field-label">Motivo de la infracción</label>
+          <select id="infReasonSelect" class="field-input">
+            <option value="Infracción: cancelación el mismo día de la cita (-1 pt)">Cancelación el mismo día de la cita</option>
+            <option value="Infracción: llegó 10+ minutos tarde / cita cancelada (-1 pt)">Llegó 10+ minutos tarde (cita cancelada)</option>
+            <option value="Infracción: inasistencia sin aviso (-1 pt)">Inasistencia sin aviso</option>
+          </select>
+        </div>
+        <label class="switch-row" id="infCancelBookingRow" hidden>
+          <input type="checkbox" id="infCancelBookingCheck" />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>Cancelar también esta cita automáticamente (tardanza ≥ 10 min)</span>
+        </label>
+        <span class="field-error" id="infractionFormError"></span>
+        <button type="submit" class="btn btn-primary btn-block" id="infractionSubmitBtn">
+          <span class="btn-label">Aplicar -1 punto de infracción</span>
         </button>
       </form>
     </div>

@@ -378,12 +378,23 @@
               </div>
             </div>
 
+            <div class="active-policy-warning">
+              <span class="active-policy-eyebrow mono">⚠ NORMAS DE PUNTUALIDAD Y CANCELACIÓN</span>
+              <ul class="active-policy-list">
+                <li><strong>10 minutos de tolerancia:</strong> si llegas 10 min tarde, tu cita se cancela automáticamente y suma <strong>1 punto de infracción (-1 pt en campaña)</strong>.</li>
+                <li><strong>Cancelación:</strong> puedes cancelar cualquier día. Cancelar el <strong>mismo día</strong> conlleva <strong>1 punto de infracción (-1 pt en campaña)</strong>, aplicado por el administrador.</li>
+              </ul>
+            </div>
+
             <div class="active-booking-actions">
               <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-light btn-lg" id="activeBookingWaBtn">
                 <span>Enviar comprobante por WhatsApp</span>
               </a>
               <button type="button" class="btn btn-outline-light btn-lg" id="activeBookingReceiptBtn">
                 <span>Ver comprobante</span>
+              </button>
+              <button type="button" class="btn btn-danger-outline-light btn-lg" id="activeCancelBookingBtn">
+                <span>Cancelar mi cita</span>
               </button>
             </div>
           </div>
@@ -658,6 +669,12 @@
                 <div class="total-price mono" id="summaryTotal">—</div>
               </div>
 
+              <div class="ticket-policy-box">
+                <strong>⚠ Política de puntualidad y cancelación</strong>
+                <span>• Si llegas <strong>10 min tarde</strong>, la cita se cancela automáticamente (-1 pt en campaña).</span>
+                <span>• Puedes cancelar cualquier día; cancelar el <strong>mismo día</strong> suma 1 punto de infracción (-1 pt en campaña).</span>
+              </div>
+
               <div class="booking-alert" id="bookingAlert" role="alert" hidden></div>
 
               <button type="button" class="btn btn-light btn-block btn-lg" id="confirmBookingBtn">
@@ -925,6 +942,10 @@
         <!-- Poblado dinámicamente -->
       </div>
 
+      <div class="modal-policy-note">
+        <strong>⚠ Recuerda:</strong> llegar <strong>10 min tarde</strong> cancela la cita automáticamente (-1 pt en campaña). Cancelar el <strong>mismo día</strong> también conlleva 1 punto de infracción (-1 pt en campaña, aplicado por el administrador).
+      </div>
+
       <!-- Activación rápida de notificaciones push en el móvil (1 día, 2h, 30 min) -->
       <div class="modal-push-box" id="modalPushBox">
         <div class="modal-push-top">
@@ -1137,6 +1158,57 @@
       </p>
 
       <button type="button" class="btn btn-primary btn-block" id="couponQrDoneBtn">Entendido</button>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: CANCELAR CITA DEL CLIENTE (CON ADVERTENCIAS)
+  ========================================================== -->
+  <div class="modal-backdrop" id="cancelBookingModal" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle"
+    aria-hidden="true">
+    <div class="modal-card modal-card-quick">
+      <button type="button" class="modal-close" id="closeCancelModalBtn" aria-label="Cerrar ventana">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path d="M4.5 4.5L13.5 13.5M13.5 4.5L4.5 13.5" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <span class="modal-eyebrow mono" style="color:#9A3B30;">CANCELACIÓN DE CITA · LEE ANTES DE CONFIRMAR</span>
+      <h3 class="modal-title" id="cancelModalTitle">¿Deseas cancelar tu cita?</h3>
+      <p class="modal-desc" id="cancelBookingSummary">—</p>
+
+      <!-- Aviso dinámico: mismo día vs con anticipación -->
+      <div class="cancel-sameday-banner" id="cancelSameDayBanner"></div>
+
+      <!-- Lista de advertencias obligatorias -->
+      <div class="cancel-rules-box">
+        <span class="cancel-rules-title mono">ADVERTENCIAS IMPORTANTES</span>
+        <ul class="cancel-rules-list">
+          <li>Puedes cancelar tu cita cualquier día y tu horario quedará libre inmediatamente para otro cliente.</li>
+          <li><strong>Cancelación el mismo día:</strong> conlleva <strong>1 punto de infracción</strong>, equivalente a <strong>-1 punto</strong> en tus campañas activas.</li>
+          <li><strong>Llegar 10 minutos tarde:</strong> tu cita se cancela automáticamente y suma <strong>1 punto de infracción (-1 punto en campaña)</strong>.</li>
+          <li>Los puntos de infracción no son un puntaje aparte: el administrador los descuenta manualmente sobre tus puntos normales de campaña.</li>
+        </ul>
+      </div>
+
+      <form id="cancelBookingForm" class="quick-edit-form" novalidate>
+        <div class="field" id="cancelPhoneField" hidden>
+          <label for="cancelPhoneInput" class="field-label">Confirma el teléfono con el que reservaste</label>
+          <input type="tel" id="cancelPhoneInput" class="field-input mono" placeholder="+53 5XXX XXXX" />
+        </div>
+        <div class="field">
+          <label for="cancelReasonInput" class="field-label">Motivo de cancelación <span class="optional-tag">(opcional)</span></label>
+          <input type="text" id="cancelReasonInput" class="field-input" placeholder="Ej. Surgió un imprevisto, reagendaré otro día…" maxlength="160" />
+        </div>
+        <span class="field-error" id="cancelBookingError" aria-live="polite"></span>
+        <div class="cancel-modal-actions">
+          <button type="button" class="btn btn-ghost btn-block" id="cancelKeepBtn">Mantener mi cita</button>
+          <button type="submit" class="btn btn-danger btn-block" id="confirmCancelBookingBtn">
+            <span class="btn-label">Sí, cancelar mi cita</span>
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 
