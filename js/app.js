@@ -3059,13 +3059,15 @@
     return ok;
   }
 
-  el.copyAddressBtn.addEventListener('click', async () => {
+  el.copyAddressBtn?.addEventListener('click', async () => {
     const fullAddress = state.business
       ? [state.business.address, state.business.addressDetails].filter(Boolean).join(', ')
       : 'Rodríguez #73, Apartamento 5, entre Rabí y San Indalecio, Santo Suárez';
     const copied = await copyText(fullAddress);
-    el.copyAddressLabel.textContent = copied ? 'Dirección copiada' : fullAddress;
-    setTimeout(() => { el.copyAddressLabel.textContent = 'Copiar dirección'; }, 2200);
+    if (el.copyAddressLabel) {
+      el.copyAddressLabel.textContent = copied ? 'Dirección copiada' : fullAddress;
+      setTimeout(() => { el.copyAddressLabel.textContent = 'Copiar dirección'; }, 2200);
+    }
   });
 
   window.addEventListener('scroll', () => {
