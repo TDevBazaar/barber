@@ -3002,6 +3002,21 @@
   color: #FFFBEB;
 }
 
+.coupon-wallet-warning-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.coupon-wallet-warning-list {
+  margin: 0;
+  padding-left: 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
 /* Tarjeta visual de 10 Cortes integrada en el modal de Perfil */
 .profile-loyalty-section {
   margin-bottom: 1.35rem;

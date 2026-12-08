@@ -139,8 +139,12 @@
     featuredLoyaltyAdminStats: document.getElementById('featuredLoyaltyAdminStats'),
     featuredLoyaltyForm: document.getElementById('featuredLoyaltyForm'),
     featuredLoyaltyPct: document.getElementById('featuredLoyaltyPct'),
+    featuredLoyaltyValidityDays: document.getElementById('featuredLoyaltyValidityDays'),
     saveFeaturedLoyaltyBtn: document.getElementById('saveFeaturedLoyaltyBtn'),
     openFeaturedLoyaltyStandingsBtn: document.getElementById('openFeaturedLoyaltyStandingsBtn'),
+    settingsLoyaltyPct: document.getElementById('settingsLoyaltyPct'),
+    settingsLoyaltyValidityDays: document.getElementById('settingsLoyaltyValidityDays'),
+    settingsSaveLoyaltyBtn: document.getElementById('settingsSaveLoyaltyBtn'),
 
     adminCampaignsList: document.getElementById('adminCampaignsList'),
     openNewCampaignBtn: document.getElementById('openNewCampaignBtn'),
@@ -563,8 +567,20 @@
         if (el.featuredLoyaltyAdminStats) {
           el.featuredLoyaltyAdminStats.textContent = `${featured.participantsCount} clientes · ${featured.goalReachedCount} con premio desbloqueado`;
         }
+        const pctStr = String(featured.midMilestonePercent || 20);
+        const daysVal = typeof featured.midMilestoneValidityDays === 'number' ? featured.midMilestoneValidityDays : 30;
+        const daysStr = String(daysVal);
         if (el.featuredLoyaltyPct && document.activeElement !== el.featuredLoyaltyPct) {
-          el.featuredLoyaltyPct.value = String(featured.midMilestonePercent || 20);
+          el.featuredLoyaltyPct.value = pctStr;
+        }
+        if (el.featuredLoyaltyValidityDays && document.activeElement !== el.featuredLoyaltyValidityDays) {
+          el.featuredLoyaltyValidityDays.value = daysStr;
+        }
+        if (el.settingsLoyaltyPct && document.activeElement !== el.settingsLoyaltyPct) {
+          el.settingsLoyaltyPct.value = pctStr;
+        }
+        if (el.settingsLoyaltyValidityDays && document.activeElement !== el.settingsLoyaltyValidityDays) {
+          el.settingsLoyaltyValidityDays.value = daysStr;
         }
         if (el.openFeaturedLoyaltyStandingsBtn) {
           el.openFeaturedLoyaltyStandingsBtn.setAttribute('data-view-standings', featured.id);
@@ -2135,24 +2151,41 @@
     }
   });
 
-  el.featuredLoyaltyForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const pct = parseInt(el.featuredLoyaltyPct?.value || '20', 10);
+  async function saveFeaturedLoyaltyConfig(pctInput, daysInput, btnEl) {
+    const pct = parseInt(pctInput?.value || '20', 10);
+    const validityDays = parseInt(daysInput?.value ?? '30', 10);
     if (Number.isNaN(pct) || pct < 1 || pct > 100) {
       showToast('El porcentaje debe estar entre 1% y 100%.');
       return;
     }
-    setLoading(el.saveFeaturedLoyaltyBtn, true, 'Guardando…', 'Guardar % del Corte #5');
+    if (Number.isNaN(validityDays) || validityDays < 0 || validityDays > 365) {
+      showToast('La vigencia del cupón debe estar entre 0 y 365 días (0 = sin vencimiento).');
+      return;
+    }
+    setLoading(btnEl, true, 'Guardando…', 'Guardar Corte #5');
     try {
-      await API.updateFeaturedLoyalty(state.token, { midMilestonePercent: pct });
+      await API.updateFeaturedLoyalty(state.token, {
+        midMilestonePercent: pct,
+        midMilestoneValidityDays: validityDays,
+      });
       state.campaigns = await API.getCampaigns(state.token);
       renderAll();
-      showToast(`Cupón del Corte #5 actualizado a ${pct}% OFF`);
+      const vLabel = validityDays > 0 ? `${validityDays} días` : 'sin vencimiento';
+      showToast(`Corte #5 actualizado: ${pct}% OFF · vigencia ${vLabel}`);
     } catch (err) {
-      showToast(err.message || 'No se pudo actualizar el porcentaje.');
+      showToast(err.message || 'No se pudo actualizar los ajustes del Corte #5.');
     } finally {
-      setLoading(el.saveFeaturedLoyaltyBtn, false, 'Guardando…', 'Guardar % del Corte #5');
+      setLoading(btnEl, false, 'Guardando…', 'Guardar Corte #5');
     }
+  }
+
+  el.featuredLoyaltyForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await saveFeaturedLoyaltyConfig(el.featuredLoyaltyPct, el.featuredLoyaltyValidityDays, el.saveFeaturedLoyaltyBtn);
+  });
+
+  el.settingsSaveLoyaltyBtn?.addEventListener('click', async () => {
+    await saveFeaturedLoyaltyConfig(el.settingsLoyaltyPct, el.settingsLoyaltyValidityDays, el.settingsSaveLoyaltyBtn);
   });
 
   el.infractionForm?.addEventListener('submit', async (e) => {

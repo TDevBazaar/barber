@@ -1094,7 +1094,7 @@
             Código de invitación / referido <span class="optional-tag">(solo clientes nuevos)</span>
           </label>
           <input type="text" id="custRegReferralCode" class="field-input mono" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
-          <span class="field-hint" id="custRegReferralHint">Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú y tu amigo reciben automáticamente un cupón en su bolsa.</span>
+          <span class="field-hint" id="custRegReferralHint">Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú recibes tu cupón al instante y tu amigo lo recibe cuando completes tu primera cita.</span>
         </div>
         <span class="field-error" id="custRegError" aria-live="polite"></span>
         <button type="submit" class="btn btn-primary btn-block" id="custRegSubmitBtn">Crear cuenta y participar</button>
@@ -1135,7 +1135,13 @@
         </div>
         <div class="coupon-wallet-warning" role="note">
           <span class="coupon-wallet-warning-icon" aria-hidden="true">⚠</span>
-          <span><strong>Límite de uso:</strong> solo se pueden usar hasta <strong>2 cupones por servicio</strong>.</span>
+          <div class="coupon-wallet-warning-body">
+            <strong>Reglas de uso de cupones:</strong>
+            <ul class="coupon-wallet-warning-list">
+              <li>Solo se pueden usar hasta <strong>2 cupones por servicio</strong>.</li>
+              <li>Solo puedes usar <strong>1 cupón de cada tipo por servicio</strong> (no se pueden combinar 2 del mismo tipo).</li>
+            </ul>
+          </div>
         </div>
         <div class="coupon-wallet-list" id="profileCouponsList"></div>
       </div>
@@ -1149,7 +1155,7 @@
             <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-sm" id="shareRefWaBtn">WhatsApp</a>
           </div>
         </div>
-        <p class="referral-hint" id="profileReferralHint">Compártelo con un amigo nuevo para que cree su cuenta con tu enlace: ambos reciben un cupón automático. Solo aplica para clientes nuevos sin cuenta ni citas previas.</p>
+        <p class="referral-hint" id="profileReferralHint">Compártelo con un amigo nuevo: al crear su cuenta él recibe su cupón al instante, y tú recibes el tuyo automáticamente cuando complete su primera cita.</p>
       </div>
 
       <div class="profile-section" id="profileCampaignsSection">
@@ -1213,7 +1219,7 @@
       </div>
 
       <p class="coupon-qr-warning">
-        Este QR es único e irrepetible. Al ser escaneado por el administrador, el cupón se consumirá y se eliminará automáticamente de tu bolsa. <strong>Recuerda: solo se pueden usar hasta 2 cupones por servicio.</strong>
+        Este QR es único e irrepetible. Al ser escaneado por el administrador, el cupón se consumirá y se eliminará automáticamente de tu bolsa. <strong>Recuerda: solo se pueden usar hasta 2 cupones por servicio y máximo 1 de cada tipo por servicio.</strong>
       </p>
 
       <button type="button" class="btn btn-primary btn-block" id="couponQrDoneBtn">Entendido</button>

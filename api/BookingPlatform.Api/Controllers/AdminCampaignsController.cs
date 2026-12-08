@@ -66,6 +66,8 @@ public class AdminCampaignsController : ControllerBase
         var pct = Math.Clamp(req.MidMilestonePercent, 1, 100);
         var entity = await _campaigns.EnsureFeaturedLoyaltyCampaignAsync(business);
         entity.MidMilestonePercent = pct;
+        if (req.MidMilestoneValidityDays.HasValue)
+            entity.MidMilestoneValidityDays = Math.Clamp(req.MidMilestoneValidityDays.Value, 0, 365);
         if (!string.IsNullOrWhiteSpace(req.Title) && req.Title.Trim().Length >= 3)
             entity.Title = req.Title.Trim();
         if (!string.IsNullOrWhiteSpace(req.Description))
@@ -94,6 +96,8 @@ public class AdminCampaignsController : ControllerBase
         if (entity.IsFeaturedPermanent)
         {
             var pct = Math.Clamp(req.MidMilestonePercent ?? entity.MidMilestonePercent, 1, 100);
+            if (req.MidMilestoneValidityDays.HasValue)
+                entity.MidMilestoneValidityDays = Math.Clamp(req.MidMilestoneValidityDays.Value, 0, 365);
             if (!string.IsNullOrWhiteSpace(req.Title) && req.Title.Trim().Length >= 3)
                 entity.Title = req.Title.Trim();
             if (!string.IsNullOrWhiteSpace(req.Description))

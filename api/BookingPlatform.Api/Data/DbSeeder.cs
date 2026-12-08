@@ -692,6 +692,11 @@ public static class DbSeeder
                     ALTER TABLE [dbo].[Campaigns] ADD [MidMilestonePercent] INT NOT NULL CONSTRAINT [DF_Campaigns_MidMilestonePercent] DEFAULT (20);
                 END;
 
+                IF COL_LENGTH('dbo.Campaigns', 'MidMilestoneValidityDays') IS NULL
+                BEGIN
+                    ALTER TABLE [dbo].[Campaigns] ADD [MidMilestoneValidityDays] INT NOT NULL CONSTRAINT [DF_Campaigns_MidMilestoneValidityDays] DEFAULT (30);
+                END;
+
                 IF OBJECT_ID(N'dbo.LoyaltyMilestoneGrants', N'U') IS NULL
                 BEGIN
                     CREATE TABLE [dbo].[LoyaltyMilestoneGrants] (
@@ -736,6 +741,8 @@ public static class DbSeeder
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Campaigns\" ADD COLUMN \"IsFeaturedPermanent\" INTEGER NOT NULL DEFAULT 0;");
             if (!cols.Contains("MidMilestonePercent"))
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Campaigns\" ADD COLUMN \"MidMilestonePercent\" INTEGER NOT NULL DEFAULT 20;");
+            if (!cols.Contains("MidMilestoneValidityDays"))
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Campaigns\" ADD COLUMN \"MidMilestoneValidityDays\" INTEGER NOT NULL DEFAULT 30;");
 
             await db.Database.ExecuteSqlRawAsync("""
                 CREATE TABLE IF NOT EXISTS "LoyaltyMilestoneGrants" (
@@ -763,6 +770,7 @@ public static class DbSeeder
             await db.Database.ExecuteSqlRawAsync("""
                 ALTER TABLE "Campaigns" ADD COLUMN IF NOT EXISTS "IsFeaturedPermanent" BOOLEAN NOT NULL DEFAULT FALSE;
                 ALTER TABLE "Campaigns" ADD COLUMN IF NOT EXISTS "MidMilestonePercent" INTEGER NOT NULL DEFAULT 20;
+                ALTER TABLE "Campaigns" ADD COLUMN IF NOT EXISTS "MidMilestoneValidityDays" INTEGER NOT NULL DEFAULT 30;
 
                 CREATE TABLE IF NOT EXISTS "LoyaltyMilestoneGrants" (
                     "Id" UUID NOT NULL PRIMARY KEY,

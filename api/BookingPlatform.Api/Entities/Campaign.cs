@@ -17,6 +17,7 @@ public class Campaign
 
     public bool IsFeaturedPermanent { get; set; } = false; // campaña destacada fija siempre activa arriba
     public int MidMilestonePercent { get; set; } = 20;     // % del cupón regalo al corte #5 (editable por admin)
+    public int MidMilestoneValidityDays { get; set; } = 30; // días de vigencia del cupón al corte #5 (0 = sin vencimiento)
 
     public string RewardTitle { get; set; } = string.Empty;
     public string RewardDetails { get; set; } = string.Empty;

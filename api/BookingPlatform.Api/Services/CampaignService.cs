@@ -97,6 +97,7 @@ public class CampaignService
             if (!existing.AutoEnroll) { existing.AutoEnroll = true; dirty = true; }
             if (existing.Mode != CampaignModes.LoyaltyCard) { existing.Mode = CampaignModes.LoyaltyCard; dirty = true; }
             if (existing.MidMilestonePercent <= 0 || existing.MidMilestonePercent > 100) { existing.MidMilestonePercent = 20; dirty = true; }
+            if (existing.MidMilestoneValidityDays < 0 || existing.MidMilestoneValidityDays > 365) { existing.MidMilestoneValidityDays = 30; dirty = true; }
             if (existing.EndDate.Year < 2090) { existing.EndDate = new DateOnly(2099, 12, 31); dirty = true; }
             if (dirty) await _db.SaveChangesAsync();
             return existing;
@@ -112,6 +113,7 @@ public class CampaignService
             TargetValue = 10,
             TopCount = 3,
             MidMilestonePercent = 20,
+            MidMilestoneValidityDays = 30,
             RewardTitle = "Corte 5: 20% OFF · Corte 10: Corte Gratis",
             RewardDetails = "Al completar el corte 5 y el corte 10, tus cupones únicos QR se agregan automáticamente a tu bolsa.",
             StartDate = new DateOnly(2025, 1, 1),
@@ -192,7 +194,7 @@ public class CampaignService
 
         var referralGrants = c.MetricType == CampaignMetrics.Referrals
             ? await _db.CouponReferralGrants.AsNoTracking()
-                .Where(g => g.BusinessId == c.BusinessId && g.Source == "register")
+                .Where(g => g.BusinessId == c.BusinessId && g.Source == "register" && g.ReferrerCouponId != null)
                 .Select(g => new { g.ReferrerCustomerId, g.ReferredCustomerId, g.CreatedAtUtc })
                 .ToListAsync()
             : null;
@@ -364,7 +366,8 @@ public class CampaignService
             leaderboard,
             me,
             c.IsFeaturedPermanent,
-            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100)
+            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100),
+            Math.Clamp(c.MidMilestoneValidityDays, 0, 365)
         );
     }
 
@@ -410,7 +413,8 @@ public class CampaignService
             standings.Count(s => s.GoalReached),
             c.CreatedAtUtc,
             c.IsFeaturedPermanent,
-            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100)
+            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100),
+            Math.Clamp(c.MidMilestoneValidityDays, 0, 365)
         );
     }
 }

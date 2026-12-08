@@ -77,7 +77,8 @@ public record PublicCampaignDto(
     List<PublicLeaderRowDto> Leaderboard,
     MyCampaignProgressDto? Me,
     bool IsFeaturedPermanent = false,
-    int MidMilestonePercent = 20
+    int MidMilestonePercent = 20,
+    int MidMilestoneValidityDays = 30
 );
 
 // ---------- Campañas (panel del dueño) ----------
@@ -94,11 +95,13 @@ public record UpsertCampaignRequest(
     string EndDate,
     bool AutoEnroll,
     bool IsActive,
-    int? MidMilestonePercent = null
+    int? MidMilestonePercent = null,
+    int? MidMilestoneValidityDays = null
 );
 
 public record UpdateFeaturedLoyaltyRequest(
     int MidMilestonePercent,
+    int? MidMilestoneValidityDays = null,
     string? Title = null,
     string? Description = null
 );
@@ -123,7 +126,8 @@ public record AdminCampaignDto(
     int GoalReachedCount,
     DateTime CreatedAtUtc,
     bool IsFeaturedPermanent = false,
-    int MidMilestonePercent = 20
+    int MidMilestonePercent = 20,
+    int MidMilestoneValidityDays = 30
 );
 
 public record AdminStandingRowDto(

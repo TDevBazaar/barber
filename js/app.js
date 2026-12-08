@@ -964,7 +964,7 @@
     if (el.custRegReferralHint) {
       const promo = state.couponPromo;
       if (promo && promo.referralCouponsEnabled) {
-        el.custRegReferralHint.textContent = `Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú recibes ${promo.referredDiscountPercent}% OFF y tu amigo ${promo.referrerDiscountPercent}% OFF automáticamente en su bolsa.`;
+        el.custRegReferralHint.textContent = `Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú recibes ${promo.referredDiscountPercent}% OFF al instante y tu amigo recibe ${promo.referrerDiscountPercent}% OFF cuando completes tu primera cita.`;
       } else {
         el.custRegReferralHint.textContent = 'Exclusivo para clientes nuevos al crear su cuenta (sin cuenta ni citas previas).';
       }
@@ -1011,6 +1011,8 @@
   function renderProfileLoyaltyCard(c) {
     const bizName = (state.business && state.business.name) || '3N1K BARBER';
     const midPct = Math.max(1, Math.min(100, Number(c.midMilestonePercent) || 20));
+    const midValidityDays = typeof c.midMilestoneValidityDays === 'number' ? c.midMilestoneValidityDays : 30;
+    const midValidityTag = midValidityDays > 0 ? ` · ${midValidityDays}d` : '';
     const me = c.me || null;
     const totalScore = me ? Math.max(0, Math.floor(Number(me.score) || 0)) : 0;
     const stamps = me
@@ -1091,7 +1093,7 @@
         <div class="profile-loyalty-milestones">
           <div class="profile-loyalty-pill ${midUnlocked ? 'is-unlocked' : ''}">
             <div class="profile-loyalty-pill-top">
-              <span class="mono">CORTE 5</span>
+              <span class="mono">CORTE 5${escapeHtml(midValidityTag)}</span>
               <strong>${midPct}% OFF</strong>
             </div>
             ${midActionHtml}
@@ -1124,14 +1126,14 @@
     const shareUrl = buildReferralShareUrl(state.customer.referralCode);
     const promo = state.couponPromo;
     const promoPhrase = promo && promo.referralCouponsEnabled
-      ? `¡Ambos ganamos un cupón automático de descuento (${promo.referredDiscountPercent}% OFF para ti)!`
+      ? `¡Recibe un cupón automático de ${promo.referredDiscountPercent}% OFF al crear tu cuenta!`
       : '';
     const shareText = `Te invito a ${bizName}. ${promoPhrase} Crea tu cuenta nueva con mi enlace (${state.customer.referralCode}) aquí: ${shareUrl}`.replace(/\s+/g, ' ').trim();
     el.shareRefWaBtn.href = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
     if (el.profileReferralHint) {
       el.profileReferralHint.textContent = promo && promo.referralCouponsEnabled
-        ? `Comparte tu enlace con un amigo nuevo: cuando cree su cuenta con tu invitación, él recibe ${promo.referredDiscountPercent}% OFF y tú ${promo.referrerDiscountPercent}% OFF automáticamente (no aplica para clientes que ya tienen cuenta o visitas previas).`
+        ? `Comparte tu enlace con un amigo nuevo: al crear su cuenta él recibe ${promo.referredDiscountPercent}% OFF al instante, y tú recibes ${promo.referrerDiscountPercent}% OFF automáticamente cuando complete su primera cita.`
         : 'Compártelo con un amigo nuevo para que cree su cuenta con tu enlace (solo clientes nuevos).';
     }
 
@@ -1327,6 +1329,8 @@
   function renderFeaturedLoyaltyCard(c) {
     const bizName = (state.business && state.business.name) || '3N1K BARBER';
     const midPct = Math.max(1, Math.min(100, Number(c.midMilestonePercent) || 20));
+    const midValidityDays = typeof c.midMilestoneValidityDays === 'number' ? c.midMilestoneValidityDays : 30;
+    const midValidityLabel = midValidityDays > 0 ? ` · Vigencia ${midValidityDays} días` : ' · Sin vencimiento';
     const loggedIn = Boolean(state.customer);
     const me = c.me || null;
     const totalScore = loggedIn && me ? Math.max(0, Math.floor(Number(me.score) || 0)) : 0;
@@ -1450,7 +1454,7 @@
             <div class="loyalty-milestone-item ${midUnlocked ? 'is-unlocked' : ''}">
               <div class="loyalty-milestone-num mono">05</div>
               <div class="loyalty-milestone-body">
-                <strong>Cupón regalo · ${midPct}% OFF</strong>
+                <strong>Cupón regalo · ${midPct}% OFF<span class="mono" style="font-size:0.72em; color:var(--ink-muted); font-weight:500;">${escapeHtml(midValidityLabel)}</span></strong>
                 ${midStatusHtml}
               </div>
             </div>

@@ -264,17 +264,22 @@
           </div>
 
           <form class="featured-loyalty-admin-controls" id="featuredLoyaltyForm">
-            <div class="field" style="min-width:190px; max-width:260px;">
-              <label for="featuredLoyaltyPct" class="field-label">% Cupón regalo al Corte #5</label>
+            <div class="field" style="min-width:170px; max-width:220px;">
+              <label for="featuredLoyaltyPct" class="field-label">% Cupón regalo Corte #5</label>
               <input type="number" id="featuredLoyaltyPct" class="field-input mono" min="1" max="100" value="20" required />
             </div>
+            <div class="field" style="min-width:170px; max-width:230px;">
+              <label for="featuredLoyaltyValidityDays" class="field-label">Vigencia Corte #5 (días)</label>
+              <input type="number" id="featuredLoyaltyValidityDays" class="field-input mono" min="0" max="365" value="30" required />
+            </div>
             <button type="submit" class="btn btn-primary btn-sm" id="saveFeaturedLoyaltyBtn">
-              <span class="btn-label">Guardar % del Corte #5</span>
+              <span class="btn-label">Guardar Corte #5</span>
             </button>
             <button type="button" class="btn btn-ghost btn-sm" id="openFeaturedLoyaltyStandingsBtn">
               <span>Ver clientes · +1 / -1 Puntos</span>
             </button>
           </form>
+          <span class="field-hint" style="display:block; margin-top:8px;">Pon <strong>0</strong> en vigencia si deseas que el cupón del Corte #5 no venza nunca.</span>
         </div>
 
         <div class="entity-grid" id="adminCampaignsList">
@@ -315,7 +320,7 @@
             <span class="admin-eyebrow mono">REGLAS DE CUPONES</span>
             <h3 class="card-title">Ajustes de descuento por referido</h3>
             <p class="card-desc">
-              Cada vez que un cliente nuevo cree su cuenta usando un enlace o código de referido, ambos reciben un cupón único con estos porcentajes (máximo 2 cupones por servicio).
+              Cuando un cliente nuevo crea su cuenta con enlace de referido, el invitado recibe su cupón al instante y quien invitó recibe el suyo cuando el referido complete su primera cita. Regla: máximo 2 cupones por servicio y solo 1 de cada tipo.
             </p>
 
             <div class="stack-fields">
@@ -335,11 +340,11 @@
                   <input type="number" id="cpnReferredPct" class="field-input mono" min="1" max="100" value="15" required />
                 </div>
                 <div class="field">
-                  <label for="cpnValidityDays" class="field-label">Vigencia (días)</label>
+                  <label for="cpnValidityDays" class="field-label">Vigencia referidos (días)</label>
                   <input type="number" id="cpnValidityDays" class="field-input mono" min="0" max="365" value="60" required />
                 </div>
               </div>
-              <span class="field-hint">Pon <strong>0</strong> en vigencia si deseas que los cupones no venzan nunca.</span>
+              <span class="field-hint">Pon <strong>0</strong> en vigencia si deseas que los cupones de referido no venzan nunca. La vigencia del cupón del Corte #5 se configura en la Tarjeta de 10 Cortes (Campañas / Ajustes).</span>
 
               <button type="submit" class="btn btn-primary" id="saveCouponSettingsBtn">
                 <span class="btn-label">Guardar ajustes de cupones</span>
@@ -602,6 +607,28 @@
               <h3 class="card-title">Turnos generados</h3>
               <p class="card-desc" id="settingsPreviewMeta">Se actualizan según tu configuración.</p>
               <div class="preview-slots-grid" id="settingsSlotsPreview"></div>
+            </aside>
+
+            <aside class="admin-card">
+              <span class="admin-eyebrow mono">★ TARJETA DESTACADA · 10 CORTES</span>
+              <h3 class="card-title">Cupón regalo del Corte #5</h3>
+              <p class="card-desc">Define el porcentaje de descuento y los días de vigencia del cupón automático entregado al completar el corte #5.</p>
+              <div class="stack-fields">
+                <div class="two-col">
+                  <div class="field">
+                    <label for="settingsLoyaltyPct" class="field-label">% Corte #5</label>
+                    <input type="number" id="settingsLoyaltyPct" class="field-input mono" min="1" max="100" value="20" />
+                  </div>
+                  <div class="field">
+                    <label for="settingsLoyaltyValidityDays" class="field-label">Vigencia (días)</label>
+                    <input type="number" id="settingsLoyaltyValidityDays" class="field-input mono" min="0" max="365" value="30" />
+                  </div>
+                </div>
+                <span class="field-hint">Pon <strong>0</strong> días si deseas que el cupón del Corte #5 no venza nunca.</span>
+                <button type="button" class="btn btn-primary btn-sm" id="settingsSaveLoyaltyBtn">
+                  <span class="btn-label">Guardar Corte #5</span>
+                </button>
+              </div>
             </aside>
 
             <aside class="admin-card">
@@ -915,7 +942,7 @@
       <button type="button" class="modal-close" data-close-modal="qrScannerModal" aria-label="Cerrar">✕</button>
       <span class="modal-eyebrow mono">CANJE DE CUPÓN ÚNICO</span>
       <h3 class="modal-title">Escanear código QR del cupón</h3>
-      <p class="modal-desc">Apunta la cámara al QR del cliente (o escribe el código manual). Al confirmar el canje, el cupón se elimina de su bolsa.</p>
+      <p class="modal-desc">Apunta la cámara al QR del cliente (o escribe el código manual). Al confirmar el canje, el cupón se elimina de su bolsa. <strong>Regla: máximo 2 cupones por servicio y solo 1 de cada tipo.</strong></p>
 
       <div class="qr-camera-box" id="qrCameraBox">
         <video id="qrVideo" class="qr-video" playsinline muted></video>

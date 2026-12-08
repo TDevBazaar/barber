@@ -16,12 +16,14 @@ public class AdminBookingsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly BookingService _bookingService;
     private readonly CampaignService _campaigns;
+    private readonly CouponService _coupons;
 
-    public AdminBookingsController(AppDbContext db, BookingService bookingService, CampaignService campaigns)
+    public AdminBookingsController(AppDbContext db, BookingService bookingService, CampaignService campaigns, CouponService coupons)
     {
         _db = db;
         _bookingService = bookingService;
         _campaigns = campaigns;
+        _coupons = coupons;
     }
 
     [HttpGet]
@@ -84,6 +86,18 @@ public class AdminBookingsController : ControllerBase
         if (!result.Ok)
             return StatusCode(result.StatusCode, new { code = result.Code, error = result.Error });
 
+        // Si el admin crea la cita directamente como Completada, desbloquear cupón pendiente del invitador (referido)
+        if (result.Booking is not null && result.Booking.Status == BookingStatuses.Completed)
+        {
+            var createdEntity = await _db.Bookings.AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == result.Booking.Id && b.BusinessId == business.Id);
+            if (createdEntity is not null)
+            {
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+                await _coupons.TryUnlockInviterReferralCouponOnCompletedBookingAsync(business, createdEntity, ip);
+            }
+        }
+
         return StatusCode(201, result.Booking);
     }
 
@@ -110,15 +124,20 @@ public class AdminBookingsController : ControllerBase
         }
         await _db.SaveChangesAsync();
 
-        // Al completar una cita de un cliente con cuenta, evaluar hitos de la Tarjeta de 10 Cortes
-        // (Corte #5: cupón % definido por admin, Corte #10: corte gratis)
-        if (nextStatus == BookingStatuses.Completed && booking.CustomerAccountId.HasValue)
+        // Al completar una cita:
+        // 1) Evaluar hitos de la Tarjeta de 10 Cortes (Corte #5 y Corte #10)
+        // 2) Desbloquear el cupón pendiente de quien invitó al referido (si es su primera cita completada)
+        if (nextStatus == BookingStatuses.Completed)
         {
             var business = await _db.Businesses.AsNoTracking().FirstOrDefaultAsync(b => b.Id == businessId.Value);
             if (business is not null)
             {
                 var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-                await _campaigns.EvaluateLoyaltyForCustomerAsync(business, booking.CustomerAccountId.Value, booking.Id, ip);
+                if (booking.CustomerAccountId.HasValue)
+                {
+                    await _campaigns.EvaluateLoyaltyForCustomerAsync(business, booking.CustomerAccountId.Value, booking.Id, ip);
+                }
+                await _coupons.TryUnlockInviterReferralCouponOnCompletedBookingAsync(business, booking, ip);
             }
         }
 

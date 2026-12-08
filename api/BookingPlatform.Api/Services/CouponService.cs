@@ -396,7 +396,7 @@ public class CouponService
             ? 0
             : await _db.CouponMovements.CountAsync(m =>
                 m.BusinessId == business.Id &&
-                m.MovementType == CouponMovementTypes.IssuedReferralInviter &&
+                m.MovementType == CouponMovementTypes.IssuedReferralInvited &&
                 m.IpAddress == ipAddress &&
                 m.CreatedAtUtc >= last24h);
 
@@ -405,7 +405,7 @@ public class CouponService
         if (inviterRecentCount >= 2 && ipRecentCount >= 2)
             anomalyReason = $"Ráfaga sospechosa: {referrer.FullName} acumula {inviterRecentCount + 1} referidos en 24h y coinciden múltiples registros desde la misma IP ({ipAddress}).";
         else if (inviterRecentCount >= 2)
-            anomalyReason = $"Actividad inusual: {referrer.FullName} recibió {inviterRecentCount + 1} premios por referido en menos de 24 horas.";
+            anomalyReason = $"Actividad inusual: {referrer.FullName} registra {inviterRecentCount + 1} referidos nuevos en menos de 24 horas.";
         else if (ipRecentCount >= 2)
             anomalyReason = $"Múltiples referidos ({ipRecentCount + 1}) originados desde la misma dirección IP ({ipAddress}) en 24 horas.";
 
@@ -413,82 +413,47 @@ public class CouponService
             ? DateTime.UtcNow.AddDays(settings.DefaultValidityDays)
             : null;
 
-        // 4. Emitir cupón único para QUIEN INVITÓ
-        var inviterCoupon = await CreateCouponEntityAsync(
+        // 4. Emitir cupón único INMEDIATO únicamente para EL REFERIDO que se registra por primera vez.
+        //    El invitador recibirá su cupón automáticamente cuando el referido complete su PRIMERA cita.
+        var referredCoupon = await CreateCouponEntityAsync(
             business: business,
-            customerAccountId: referrer.Id,
-            title: $"Cupón por invitar a {referredDisplayName}",
-            description: $"{settings.ReferrerDiscountPercent}% de descuento por traer un cliente referido ({normalizedCode}).",
-            discountValue: settings.ReferrerDiscountPercent,
-            sourceType: CouponSourceTypes.ReferralInviter,
-            relatedCustomerAccountId: referredCustomer?.Id,
+            customerAccountId: referredCustomer.Id,
+            title: "Cupón de bienvenida por referido",
+            description: $"{settings.ReferredDiscountPercent}% de descuento por unirte invitado por {referrer.FullName}.",
+            discountValue: settings.ReferredDiscountPercent,
+            sourceType: CouponSourceTypes.ReferralInvited,
+            relatedCustomerAccountId: referrer.Id,
             relatedBookingId: relatedBookingId,
             expiresAtUtc: expiresAt
         );
-        _db.CustomerCoupons.Add(inviterCoupon);
+        _db.CustomerCoupons.Add(referredCoupon);
 
         AddMovement(
             businessId: business.Id,
-            couponId: inviterCoupon.Id,
-            couponCode: inviterCoupon.Code,
-            customerId: referrer.Id,
-            customerName: referrer.FullName,
-            movementType: CouponMovementTypes.IssuedReferralInviter,
-            discountValue: inviterCoupon.DiscountValue,
+            couponId: referredCoupon.Id,
+            couponCode: referredCoupon.Code,
+            customerId: referredCustomer.Id,
+            customerName: referredCustomer.FullName,
+            movementType: CouponMovementTypes.IssuedReferralInvited,
+            discountValue: referredCoupon.DiscountValue,
             actorType: "system",
-            actorUserId: referredCustomer?.Id,
+            actorUserId: referrer.Id,
             actorName: "Sistema (Referidos)",
-            details: $"Cupón automático ({settings.ReferrerDiscountPercent}%) acreditado a {referrer.FullName} por referir a {referredDisplayName} ({source}).",
+            details: $"Cupón de bienvenida ({settings.ReferredDiscountPercent}%) acreditado a {referredCustomer.FullName} por invitación de {referrer.FullName}. El cupón de {referrer.FullName} quedará pendiente hasta que {referredCustomer.FullName} complete su primera cita.",
             ipAddress: ipAddress,
             isSuspicious: burstAnomaly,
             severity: burstAnomaly ? "warning" : "info",
             anomalyReason: anomalyReason
         );
 
-        // 5. Emitir cupón único para EL REFERIDO (si tiene cuenta)
-        CustomerCoupon? referredCoupon = null;
-        if (referredCustomer is not null)
-        {
-            referredCoupon = await CreateCouponEntityAsync(
-                business: business,
-                customerAccountId: referredCustomer.Id,
-                title: "Cupón de bienvenida por referido",
-                description: $"{settings.ReferredDiscountPercent}% de descuento por unirte invitado por {referrer.FullName}.",
-                discountValue: settings.ReferredDiscountPercent,
-                sourceType: CouponSourceTypes.ReferralInvited,
-                relatedCustomerAccountId: referrer.Id,
-                relatedBookingId: relatedBookingId,
-                expiresAtUtc: expiresAt
-            );
-            _db.CustomerCoupons.Add(referredCoupon);
-
-            AddMovement(
-                businessId: business.Id,
-                couponId: referredCoupon.Id,
-                couponCode: referredCoupon.Code,
-                customerId: referredCustomer.Id,
-                customerName: referredCustomer.FullName,
-                movementType: CouponMovementTypes.IssuedReferralInvited,
-                discountValue: referredCoupon.DiscountValue,
-                actorType: "system",
-                actorUserId: referrer.Id,
-                actorName: "Sistema (Referidos)",
-                details: $"Cupón automático ({settings.ReferredDiscountPercent}%) acreditado a {referredCustomer.FullName} por código de {referrer.FullName} ({source}).",
-                ipAddress: ipAddress,
-                isSuspicious: burstAnomaly,
-                severity: burstAnomaly ? "warning" : "info",
-                anomalyReason: anomalyReason
-            );
-        }
-
         _db.CouponReferralGrants.Add(new CouponReferralGrant
         {
             BusinessId = business.Id,
             ReferrerCustomerId = referrer.Id,
-            ReferredCustomerId = referredCustomer?.Id,
+            ReferredCustomerId = referredCustomer.Id,
             ReferredPhoneDigits = referredDigits,
-            ReferrerCouponId = inviterCoupon.Id,
-            ReferredCouponId = referredCoupon?.Id,
+            ReferrerCouponId = null, // Pendiente hasta que el referido complete su primera cita
+            ReferredCouponId = referredCoupon.Id,
             Source = source,
             CreatedAtUtc = DateTime.UtcNow,
         });
@@ -497,10 +462,105 @@ public class CouponService
 
         return (
             true,
-            ToCouponDto(inviterCoupon),
-            referredCoupon is not null ? ToCouponDto(referredCoupon) : null,
+            null,
+            ToCouponDto(referredCoupon),
             null
         );
+    }
+
+    /// <summary>
+    /// Desbloquea y emite automáticamente el cupón de QUIEN INVITÓ cuando su cliente referido
+    /// completa su primera cita (Status == Completed). Idempotente y protegido contra concurrencia.
+    /// </summary>
+    public async Task<CustomerCouponDto?> TryUnlockInviterReferralCouponOnCompletedBookingAsync(
+        Business business,
+        Booking completedBooking,
+        string ipAddress = "")
+    {
+        if (completedBooking.Status != BookingStatuses.Completed)
+            return null;
+
+        var bookingDigits = NormalizePhoneDigits(completedBooking.ClientPhone);
+        var pendingGrant = await _db.CouponReferralGrants
+            .FirstOrDefaultAsync(g =>
+                g.BusinessId == business.Id &&
+                g.ReferrerCouponId == null &&
+                ((completedBooking.CustomerAccountId != null && g.ReferredCustomerId == completedBooking.CustomerAccountId) ||
+                 (!string.IsNullOrEmpty(bookingDigits) && g.ReferredPhoneDigits == bookingDigits)));
+
+        if (pendingGrant is null)
+            return null;
+
+        var gate = RedeemLocks.GetOrAdd($"ref_unlock:{pendingGrant.Id}", _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            // Re-verificar dentro del lock para evitar doble emisión concurrente
+            var grant = await _db.CouponReferralGrants
+                .FirstOrDefaultAsync(g => g.Id == pendingGrant.Id && g.BusinessId == business.Id);
+            if (grant is null || grant.ReferrerCouponId.HasValue)
+                return null;
+
+            var referrer = await _db.CustomerAccounts
+                .FirstOrDefaultAsync(c => c.Id == grant.ReferrerCustomerId && c.BusinessId == business.Id && c.IsActive);
+            if (referrer is null)
+                return null;
+
+            string referredName = completedBooking.ClientName;
+            if (grant.ReferredCustomerId.HasValue)
+            {
+                var refAccount = await _db.CustomerAccounts.AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.Id == grant.ReferredCustomerId.Value && c.BusinessId == business.Id);
+                if (refAccount is not null && !string.IsNullOrWhiteSpace(refAccount.FullName))
+                    referredName = refAccount.FullName;
+            }
+            if (string.IsNullOrWhiteSpace(referredName)) referredName = "tu invitado";
+
+            var settings = await GetOrCreateSettingsAsync(business.Id);
+            DateTime? expiresAt = settings.DefaultValidityDays > 0
+                ? DateTime.UtcNow.AddDays(settings.DefaultValidityDays)
+                : null;
+
+            var inviterCoupon = await CreateCouponEntityAsync(
+                business: business,
+                customerAccountId: referrer.Id,
+                title: $"Cupón por invitar a {referredName}",
+                description: $"{settings.ReferrerDiscountPercent}% de descuento desbloqueado porque {referredName} completó su primera cita.",
+                discountValue: settings.ReferrerDiscountPercent,
+                sourceType: CouponSourceTypes.ReferralInviter,
+                relatedCustomerAccountId: grant.ReferredCustomerId,
+                relatedBookingId: completedBooking.Id,
+                expiresAtUtc: expiresAt
+            );
+
+            _db.CustomerCoupons.Add(inviterCoupon);
+            grant.ReferrerCouponId = inviterCoupon.Id;
+
+            AddMovement(
+                businessId: business.Id,
+                couponId: inviterCoupon.Id,
+                couponCode: inviterCoupon.Code,
+                customerId: referrer.Id,
+                customerName: referrer.FullName,
+                movementType: CouponMovementTypes.IssuedReferralInviter,
+                discountValue: inviterCoupon.DiscountValue,
+                actorType: "system",
+                actorUserId: grant.ReferredCustomerId,
+                actorName: "Sistema (Referidos)",
+                details: $"Cupón automático ({settings.ReferrerDiscountPercent}%) acreditado a {referrer.FullName} porque su referido {referredName} completó su primera cita (#{completedBooking.Code}).",
+                ipAddress: ipAddress,
+                isSuspicious: false,
+                severity: "info",
+                anomalyReason: null
+            );
+
+            await _db.SaveChangesAsync();
+            return ToCouponDto(inviterCoupon);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     /// <summary>
@@ -601,7 +661,11 @@ public class CouponService
         if (netScore < 5) return minted;
 
         var settings = await GetOrCreateSettingsAsync(business.Id);
-        DateTime? expiresAt = settings.DefaultValidityDays > 0
+        var midValidityDays = Math.Clamp(campaign.MidMilestoneValidityDays, 0, 365);
+        DateTime? midExpiresAt = midValidityDays > 0
+            ? DateTime.UtcNow.AddDays(midValidityDays)
+            : null;
+        DateTime? finalExpiresAt = settings.DefaultValidityDays > 0
             ? DateTime.UtcNow.AddDays(settings.DefaultValidityDays)
             : null;
 
@@ -632,7 +696,7 @@ public class CouponService
                     sourceType: CouponSourceTypes.Campaign,
                     relatedCustomerAccountId: null,
                     relatedBookingId: relatedBookingId,
-                    expiresAtUtc: expiresAt
+                    expiresAtUtc: midExpiresAt
                 );
                 _db.CustomerCoupons.Add(coupon);
                 _db.LoyaltyMilestoneGrants.Add(new LoyaltyMilestoneGrant
@@ -657,7 +721,7 @@ public class CouponService
                     actorType: "system",
                     actorUserId: null,
                     actorName: "Tarjeta 10 Cortes",
-                    details: $"Cupón regalo automático ({midPct}% OFF) acreditado a {customer.FullName} al completar el corte #5 (Ciclo {cycle}).",
+                    details: $"Cupón regalo automático ({midPct}% OFF, vigencia {(midValidityDays > 0 ? $"{midValidityDays} días" : "sin vencimiento")}) acreditado a {customer.FullName} al completar el corte #5 (Ciclo {cycle}).",
                     ipAddress: ipAddress,
                     isSuspicious: false,
                     severity: "info",
@@ -680,7 +744,7 @@ public class CouponService
                     sourceType: CouponSourceTypes.Campaign,
                     relatedCustomerAccountId: null,
                     relatedBookingId: relatedBookingId,
-                    expiresAtUtc: expiresAt
+                    expiresAtUtc: finalExpiresAt
                 );
                 _db.CustomerCoupons.Add(coupon);
                 _db.LoyaltyMilestoneGrants.Add(new LoyaltyMilestoneGrant
