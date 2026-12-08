@@ -36,7 +36,9 @@ public record CustomerMeResponse(
     CustomerProfileDto Customer,
     List<CustomerBookingDto> Bookings,
     List<PublicCampaignDto> Campaigns,
-    List<CustomerCouponDto> Coupons
+    List<CustomerCouponDto> Coupons,
+    string? RefreshedToken = null,
+    DateTime? RefreshedTokenExpiresAtUtc = null
 );
 
 // ---------- Campañas (vista pública / cliente) ----------

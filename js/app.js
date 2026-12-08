@@ -9,9 +9,83 @@
 
   const CONFIG = window.APP_CONFIG;
   const API = window.PlatformAPI;
-  const CUSTOMER_TOKEN_KEY = `bp_customer_jwt_${CONFIG.TENANT_SLUG || 'default'}`;
-  const ACTIVE_BOOKING_KEY = `bp_active_booking_${CONFIG.TENANT_SLUG || 'default'}`;
-  const PUSH_SUB_KEY = `bp_push_sub_${CONFIG.TENANT_SLUG || 'default'}`;
+  const TENANT_KEY_PART = CONFIG.TENANT_SLUG || 'default';
+  const CUSTOMER_TOKEN_KEY = `bp_customer_jwt_${TENANT_KEY_PART}`;
+  const CUSTOMER_CACHE_KEY = `bp_customer_cache_${TENANT_KEY_PART}`;
+  const CUSTOMER_COOKIE_NAME = `bp_cj_${TENANT_KEY_PART.replace(/[^a-z0-9_]/gi, '_')}`;
+  const CUSTOMER_COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 365 días (renovación deslizante automática)
+  const ACTIVE_BOOKING_KEY = `bp_active_booking_${TENANT_KEY_PART}`;
+  const PUSH_SUB_KEY = `bp_push_sub_${TENANT_KEY_PART}`;
+
+  function readCookieValue(name) {
+    try {
+      const pairs = document.cookie ? document.cookie.split('; ') : [];
+      const prefix = `${name}=`;
+      for (const pair of pairs) {
+        if (pair.startsWith(prefix)) {
+          return decodeURIComponent(pair.slice(prefix.length));
+        }
+      }
+    } catch {}
+    return '';
+  }
+
+  function writePersistentCookie(name, value, maxAgeSec) {
+    try {
+      const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSec}; SameSite=Lax${secure}`;
+    } catch {}
+  }
+
+  function readStoredCustomerToken() {
+    let token = '';
+    try {
+      token = localStorage.getItem(CUSTOMER_TOKEN_KEY) || '';
+    } catch {}
+    if (!token) {
+      token = readCookieValue(CUSTOMER_COOKIE_NAME);
+      if (token) {
+        try { localStorage.setItem(CUSTOMER_TOKEN_KEY, token); } catch {}
+      }
+    }
+    return token;
+  }
+
+  function persistCustomerToken(token) {
+    if (!token) return;
+    try { localStorage.setItem(CUSTOMER_TOKEN_KEY, token); } catch {}
+    writePersistentCookie(CUSTOMER_COOKIE_NAME, token, CUSTOMER_COOKIE_MAX_AGE);
+    try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+  }
+
+  function saveCachedCustomerSnapshot(customer, bookings, coupons) {
+    if (!customer) return;
+    try {
+      localStorage.setItem(CUSTOMER_CACHE_KEY, JSON.stringify({
+        customer,
+        bookings: bookings || [],
+        coupons: coupons || [],
+        savedAt: Date.now(),
+      }));
+    } catch {}
+  }
+
+  function loadCachedCustomerSnapshot() {
+    try {
+      const raw = localStorage.getItem(CUSTOMER_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.customer ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearStoredCustomerSession() {
+    try { localStorage.removeItem(CUSTOMER_TOKEN_KEY); } catch {}
+    try { localStorage.removeItem(CUSTOMER_CACHE_KEY); } catch {}
+    writePersistentCookie(CUSTOMER_COOKIE_NAME, '', 0);
+  }
 
   const MONTHS_ES = [
     'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -37,10 +111,11 @@
     closedDates: new Set(),
     closedDatesByStaff: {},
 
-    customerToken: localStorage.getItem(CUSTOMER_TOKEN_KEY) || '',
+    customerToken: readStoredCustomerToken(),
     customer: null,
     customerBookings: [],
     customerCoupons: [],
+    lastSessionSyncAt: 0,
     couponPromo: null,
     activeQrCoupon: null,
     pendingEnrollCampaignId: null,
@@ -395,8 +470,34 @@
   }
 
   /* =========================================================================
-     SESIÓN DE CLIENTE (OPCIONAL) Y AUTOCOMPLETADO
+     SESIÓN DE CLIENTE PERSISTENTE EN MÓVIL (RENOVACIÓN DESLIZANTE 365 DÍAS)
+     Solo se cierra cuando el cliente toca "Cerrar sesión" (o si el servidor
+     devuelve explícitamente 401). Nunca se borra por fallos de red/offline.
   ========================================================================= */
+  function hydrateCustomerFromCacheIfNeeded() {
+    if (!state.customerToken || state.customer) return;
+    const cached = loadCachedCustomerSnapshot();
+    if (!cached) return;
+    state.customer = cached.customer;
+    state.customerBookings = cached.bookings || [];
+    state.customerCoupons = cached.coupons || [];
+    applyCustomerAutofill();
+  }
+
+  function applyCustomerMePayload(me) {
+    if (!me || !me.customer) return;
+    state.customer = me.customer;
+    state.customerBookings = me.bookings || [];
+    state.customerCoupons = me.coupons || [];
+    if (me.campaigns) state.campaigns = me.campaigns;
+    if (me.refreshedToken) {
+      state.customerToken = me.refreshedToken;
+      persistCustomerToken(me.refreshedToken);
+    }
+    state.lastSessionSyncAt = Date.now();
+    saveCachedCustomerSnapshot(state.customer, state.customerBookings, state.customerCoupons);
+  }
+
   async function syncCustomerSession() {
     if (!state.customerToken) {
       state.customer = null;
@@ -406,12 +507,12 @@
       return;
     }
 
+    // Mostrar al instante la sesión guardada en el celular mientras sincroniza en segundo plano
+    hydrateCustomerFromCacheIfNeeded();
+
     try {
       const me = await API.customerMe(state.customerToken);
-      state.customer = me.customer;
-      state.customerBookings = me.bookings || [];
-      state.customerCoupons = me.coupons || [];
-      if (me.campaigns) state.campaigns = me.campaigns;
+      applyCustomerMePayload(me);
       applyCustomerAutofill();
 
       // Si el cliente tiene cuenta con una cita vigente (aunque haya reservado en otro dispositivo), bloquear aquí también
@@ -426,12 +527,16 @@
           clientPhone: state.customer.phone,
         });
       }
-    } catch {
-      state.customerToken = '';
-      state.customer = null;
-      state.customerBookings = [];
-      state.customerCoupons = [];
-      localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    } catch (err) {
+      // SOLO cerrar sesión si el servidor rechaza explícitamente el token (401).
+      // Si es fallo de red, sin señal, timeout o reinicio temporal del servidor, mantener la sesión intacta en el celular.
+      if (err && err.status === 401) {
+        state.customerToken = '';
+        state.customer = null;
+        state.customerBookings = [];
+        state.customerCoupons = [];
+        clearStoredCustomerSession();
+      }
     }
 
     updateCustomerUi();
@@ -2587,18 +2692,25 @@
     if (state.customer) {
       renderProfileModal();
       openModalEl(el.customerProfileModal);
-      // Refrescar sellos de tarjeta 10 cortes, campañas, citas y bolsa de cupones en segundo plano
+      // Refrescar sellos de tarjeta 10 cortes, campañas, citas, cupones y renovar token en segundo plano
       if (state.customerToken) {
         try {
           const me = await API.customerMe(state.customerToken);
-          state.customer = me.customer;
-          state.customerBookings = me.bookings || [];
-          state.customerCoupons = me.coupons || [];
-          if (me.campaigns) state.campaigns = me.campaigns;
+          applyCustomerMePayload(me);
           updateCustomerUi();
           renderCampaignsSection();
           renderProfileModal();
-        } catch {}
+        } catch (err) {
+          if (err && err.status === 401) {
+            state.customerToken = '';
+            state.customer = null;
+            state.customerBookings = [];
+            state.customerCoupons = [];
+            clearStoredCustomerSession();
+            closeModalEl(el.customerProfileModal);
+            updateCustomerUi();
+          }
+        }
       }
       return;
     }
@@ -2626,7 +2738,8 @@
     state.pendingReferralCode = '';
     if (el.custRegReferralCode) el.custRegReferralCode.value = '';
     clearUrlReferralParam();
-    localStorage.setItem(CUSTOMER_TOKEN_KEY, authRes.token);
+    persistCustomerToken(authRes.token);
+    saveCachedCustomerSnapshot(state.customer, state.customerBookings, state.customerCoupons);
     closeModalEl(el.customerAuthModal);
     applyCustomerAutofill();
 
@@ -2703,7 +2816,7 @@
     state.customer = null;
     state.customerBookings = [];
     state.customerCoupons = [];
-    localStorage.removeItem(CUSTOMER_TOKEN_KEY);
+    clearStoredCustomerSession();
     closeModalEl(el.customerProfileModal);
     updateCustomerUi();
     await loadBootstrap(true);
@@ -3451,9 +3564,22 @@
     openAuthOrProfile('register');
   }
 
+  // Mantener la sesión fresca y renovada al recuperar conexión o volver a abrir la app en el celular
+  window.addEventListener('online', () => {
+    if (state.customerToken) syncCustomerSession();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.customerToken) {
+      if (Date.now() - state.lastSessionSyncAt > 30000) {
+        syncCustomerSession();
+      }
+    }
+  });
+
   loadSavedPushMeta();
   registerPushServiceWorker();
   state.activeBooking = loadSavedActiveBooking();
+  hydrateCustomerFromCacheIfNeeded();
   updateCustomerUi();
   renderActiveBookingState();
   renderSummary();

@@ -78,7 +78,8 @@ public class JwtTokenService
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var expires = DateTime.UtcNow.AddDays(30);
+        var customerExpireDays = int.TryParse(_config["Jwt:CustomerExpireDays"], out var d) ? Math.Clamp(d, 30, 3650) : 365;
+        var expires = DateTime.UtcNow.AddDays(customerExpireDays);
 
         var token = new JwtSecurityToken(issuer, audience, claims, expires: expires, signingCredentials: creds);
         return (new JwtSecurityTokenHandler().WriteToken(token), expires);

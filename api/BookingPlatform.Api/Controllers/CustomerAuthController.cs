@@ -151,6 +151,8 @@ public class CustomerAuthController : ControllerBase
 
         var campaigns = await _campaigns.GetPublicCampaignsAsync(business, customer.Id);
         var coupons = await _coupons.GetCustomerWalletAsync(business.Id, customer.Id);
+        // Renovación deslizante (365 días): mientras el cliente use la app, su sesión nunca caduca hasta cerrar sesión
+        var (refreshedToken, refreshedExp) = _jwt.GenerateCustomerToken(customer, business);
 
         return Ok(new CustomerMeResponse(
             ToProfile(customer),
@@ -166,7 +168,9 @@ public class CustomerAuthController : ControllerBase
                 b.Status
             )).ToList(),
             campaigns,
-            coupons
+            coupons,
+            refreshedToken,
+            refreshedExp
         ));
     }
 
