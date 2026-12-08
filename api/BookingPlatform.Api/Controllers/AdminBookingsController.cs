@@ -15,11 +15,13 @@ public class AdminBookingsController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly BookingService _bookingService;
+    private readonly CampaignService _campaigns;
 
-    public AdminBookingsController(AppDbContext db, BookingService bookingService)
+    public AdminBookingsController(AppDbContext db, BookingService bookingService, CampaignService campaigns)
     {
         _db = db;
         _bookingService = bookingService;
+        _campaigns = campaigns;
     }
 
     [HttpGet]
@@ -107,6 +109,18 @@ public class AdminBookingsController : ControllerBase
             foreach (var s in subs) s.IsActive = false;
         }
         await _db.SaveChangesAsync();
+
+        // Al completar una cita de un cliente con cuenta, evaluar hitos de la Tarjeta de 10 Cortes
+        // (Corte #5: cupón % definido por admin, Corte #10: corte gratis)
+        if (nextStatus == BookingStatuses.Completed && booking.CustomerAccountId.HasValue)
+        {
+            var business = await _db.Businesses.AsNoTracking().FirstOrDefaultAsync(b => b.Id == businessId.Value);
+            if (business is not null)
+            {
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+                await _campaigns.EvaluateLoyaltyForCustomerAsync(business, booking.CustomerAccountId.Value, booking.Id, ip);
+            }
+        }
 
         return Ok(ScheduleHelpers.ToBookingDto(booking));
     }

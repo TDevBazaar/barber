@@ -27,6 +27,7 @@ public static class CouponMovementTypes
 {
     public const string IssuedReferralInviter = "issued_referral_inviter";
     public const string IssuedReferralInvited = "issued_referral_invited";
+    public const string IssuedLoyaltyMilestone = "issued_loyalty_milestone";
     public const string IssuedManual = "issued_manual";
     public const string RedeemedQr = "redeemed_qr";
     public const string RedeemedManual = "redeemed_manual";
@@ -134,5 +135,25 @@ public class CouponMovement
     public string? AnomalyReason { get; set; }
     public DateTime? AcknowledgedAtUtc { get; set; }
 
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>
+/// Registro anti-duplicado de cupones otorgados por hitos de la Tarjeta de 10 Cortes
+/// (Corte 5: cupón % definido por admin, Corte 10: cupón 100% corte gratis por ciclo).
+/// </summary>
+public class LoyaltyMilestoneGrant
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BusinessId { get; set; }
+    public Business? Business { get; set; }
+
+    public Guid CampaignId { get; set; }
+    public Guid CustomerAccountId { get; set; }
+
+    public int CycleNumber { get; set; } = 1;    // Ciclo 1 = cortes 1..10, Ciclo 2 = cortes 11..20...
+    public int MilestoneStep { get; set; } = 5;  // 5 | 10
+    public Guid CouponId { get; set; }
+    public int DiscountPercent { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
 }

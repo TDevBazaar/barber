@@ -13,6 +13,7 @@ public static class DbSeeder
         await EnsureSqliteCampaignSchemaAsync(db);
         await EnsurePushSchemaAsync(db);
         await EnsureCouponSchemaAsync(db);
+        await EnsureLoyaltySchemaAsync(db);
 
         var hasher = new PasswordHasher<User>();
 
@@ -213,6 +214,9 @@ public static class DbSeeder
         }
 
         await db.SaveChangesAsync();
+
+        // Garantizar campaña destacada permanente "Tarjeta de Puntos · 10 Cortes" en todos los negocios
+        await EnsureFeaturedLoyaltyCampaignsAsync(db);
     }
 
     /// <summary>
@@ -670,6 +674,151 @@ public static class DbSeeder
                 CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_CreatedAtUtc" ON "CouponMovements" ("BusinessId", "CreatedAtUtc");
                 CREATE INDEX IF NOT EXISTS "IX_CouponMovements_BusinessId_IsSuspicious_AcknowledgedAtUtc" ON "CouponMovements" ("BusinessId", "IsSuspicious", "AcknowledgedAtUtc");
             """);
+        }
+    }
+
+    private static async Task EnsureLoyaltySchemaAsync(AppDbContext db)
+    {
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                IF COL_LENGTH('dbo.Campaigns', 'IsFeaturedPermanent') IS NULL
+                BEGIN
+                    ALTER TABLE [dbo].[Campaigns] ADD [IsFeaturedPermanent] BIT NOT NULL CONSTRAINT [DF_Campaigns_IsFeaturedPermanent] DEFAULT (0);
+                END;
+
+                IF COL_LENGTH('dbo.Campaigns', 'MidMilestonePercent') IS NULL
+                BEGIN
+                    ALTER TABLE [dbo].[Campaigns] ADD [MidMilestonePercent] INT NOT NULL CONSTRAINT [DF_Campaigns_MidMilestonePercent] DEFAULT (20);
+                END;
+
+                IF OBJECT_ID(N'dbo.LoyaltyMilestoneGrants', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [dbo].[LoyaltyMilestoneGrants] (
+                        [Id] UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_LoyaltyMilestoneGrants] PRIMARY KEY,
+                        [BusinessId] UNIQUEIDENTIFIER NOT NULL,
+                        [CampaignId] UNIQUEIDENTIFIER NOT NULL,
+                        [CustomerAccountId] UNIQUEIDENTIFIER NOT NULL,
+                        [CycleNumber] INT NOT NULL,
+                        [MilestoneStep] INT NOT NULL,
+                        [CouponId] UNIQUEIDENTIFIER NOT NULL,
+                        [DiscountPercent] INT NOT NULL,
+                        [CreatedAtUtc] DATETIME2 NOT NULL,
+                        CONSTRAINT [FK_LoyaltyMilestoneGrants_Businesses_BusinessId] FOREIGN KEY ([BusinessId]) REFERENCES [dbo].[Businesses] ([Id]) ON DELETE CASCADE
+                    );
+                    CREATE UNIQUE INDEX [IX_LoyaltyMilestoneGrants_UniqueCycleStep]
+                        ON [dbo].[LoyaltyMilestoneGrants] ([BusinessId], [CampaignId], [CustomerAccountId], [CycleNumber], [MilestoneStep]);
+                    CREATE INDEX [IX_LoyaltyMilestoneGrants_BusinessId_CustomerAccountId]
+                        ON [dbo].[LoyaltyMilestoneGrants] ([BusinessId], [CustomerAccountId]);
+                END;
+            """);
+            return;
+        }
+
+        if (db.Database.IsSqlite())
+        {
+            var conn = db.Database.GetDbConnection();
+            if (conn.State != System.Data.ConnectionState.Open)
+                await conn.OpenAsync();
+
+            var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA table_info(\"Campaigns\");";
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    cols.Add(reader.GetString(1));
+                }
+            }
+
+            if (!cols.Contains("IsFeaturedPermanent"))
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Campaigns\" ADD COLUMN \"IsFeaturedPermanent\" INTEGER NOT NULL DEFAULT 0;");
+            if (!cols.Contains("MidMilestonePercent"))
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Campaigns\" ADD COLUMN \"MidMilestonePercent\" INTEGER NOT NULL DEFAULT 20;");
+
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "LoyaltyMilestoneGrants" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_LoyaltyMilestoneGrants" PRIMARY KEY,
+                    "BusinessId" TEXT NOT NULL,
+                    "CampaignId" TEXT NOT NULL,
+                    "CustomerAccountId" TEXT NOT NULL,
+                    "CycleNumber" INTEGER NOT NULL,
+                    "MilestoneStep" INTEGER NOT NULL,
+                    "CouponId" TEXT NOT NULL,
+                    "DiscountPercent" INTEGER NOT NULL,
+                    "CreatedAtUtc" TEXT NOT NULL,
+                    CONSTRAINT "FK_LoyaltyMilestoneGrants_Businesses_BusinessId" FOREIGN KEY ("BusinessId") REFERENCES "Businesses" ("Id") ON DELETE CASCADE
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_LoyaltyMilestoneGrants_UniqueCycleStep"
+                    ON "LoyaltyMilestoneGrants" ("BusinessId", "CampaignId", "CustomerAccountId", "CycleNumber", "MilestoneStep");
+                CREATE INDEX IF NOT EXISTS "IX_LoyaltyMilestoneGrants_BusinessId_CustomerAccountId"
+                    ON "LoyaltyMilestoneGrants" ("BusinessId", "CustomerAccountId");
+            """);
+            return;
+        }
+
+        if (db.Database.IsNpgsql())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                ALTER TABLE "Campaigns" ADD COLUMN IF NOT EXISTS "IsFeaturedPermanent" BOOLEAN NOT NULL DEFAULT FALSE;
+                ALTER TABLE "Campaigns" ADD COLUMN IF NOT EXISTS "MidMilestonePercent" INTEGER NOT NULL DEFAULT 20;
+
+                CREATE TABLE IF NOT EXISTS "LoyaltyMilestoneGrants" (
+                    "Id" UUID NOT NULL PRIMARY KEY,
+                    "BusinessId" UUID NOT NULL REFERENCES "Businesses" ("Id") ON DELETE CASCADE,
+                    "CampaignId" UUID NOT NULL,
+                    "CustomerAccountId" UUID NOT NULL,
+                    "CycleNumber" INTEGER NOT NULL,
+                    "MilestoneStep" INTEGER NOT NULL,
+                    "CouponId" UUID NOT NULL,
+                    "DiscountPercent" INTEGER NOT NULL,
+                    "CreatedAtUtc" TIMESTAMPTZ NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS "IX_LoyaltyMilestoneGrants_UniqueCycleStep"
+                    ON "LoyaltyMilestoneGrants" ("BusinessId", "CampaignId", "CustomerAccountId", "CycleNumber", "MilestoneStep");
+                CREATE INDEX IF NOT EXISTS "IX_LoyaltyMilestoneGrants_BusinessId_CustomerAccountId"
+                    ON "LoyaltyMilestoneGrants" ("BusinessId", "CustomerAccountId");
+            """);
+        }
+    }
+
+    private static async Task EnsureFeaturedLoyaltyCampaignsAsync(AppDbContext db)
+    {
+        var businesses = await db.Businesses.AsNoTracking().ToListAsync();
+        var added = false;
+
+        foreach (var biz in businesses)
+        {
+            var exists = await db.Campaigns.AnyAsync(c =>
+                c.BusinessId == biz.Id &&
+                (c.IsFeaturedPermanent || c.Mode == CampaignModes.LoyaltyCard));
+            if (exists) continue;
+
+            db.Campaigns.Add(new Campaign
+            {
+                BusinessId = biz.Id,
+                Title = "Tarjeta de Puntos · 10 Cortes",
+                Description = "Completa tus citas y llena tus 10 sellos. Al 5º corte recibes un cupón regalo automático en tu bolsa QR y al 10º corte ¡tu próximo corte es gratis!",
+                Mode = CampaignModes.LoyaltyCard,
+                MetricType = CampaignMetrics.Visits,
+                TargetValue = 10,
+                TopCount = 3,
+                MidMilestonePercent = 20,
+                RewardTitle = "Corte 5: 20% OFF · Corte 10: Corte Gratis",
+                RewardDetails = "Al completar el corte 5 y el corte 10, tus cupones únicos QR se agregan automáticamente a tu bolsa.",
+                StartDate = new DateOnly(2025, 1, 1),
+                EndDate = new DateOnly(2099, 12, 31),
+                AutoEnroll = true,
+                IsActive = true,
+                IsFeaturedPermanent = true,
+            });
+            added = true;
+        }
+
+        if (added)
+        {
+            await db.SaveChangesAsync();
         }
     }
 }

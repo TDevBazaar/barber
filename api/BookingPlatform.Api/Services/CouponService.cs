@@ -377,6 +377,148 @@ public class CouponService
     }
 
     /// <summary>
+    /// Evalúa y emite automáticamente los cupones QR de la Tarjeta de Puntos (10 Cortes):
+    /// - Corte #5 de cada ciclo: cupón de regalo por el % configurado por el admin (MidMilestonePercent).
+    /// - Corte #10 de cada ciclo: cupón de 100% OFF (1 corte gratis).
+    /// Usa LoyaltyMilestoneGrants para evitar duplicados aunque el admin reste y vuelva a sumar puntos.
+    /// </summary>
+    public async Task<List<CustomerCouponDto>> EnsureLoyaltyMilestoneCouponsAsync(
+        Business business,
+        Campaign campaign,
+        CustomerAccount customer,
+        int netScore,
+        Guid? relatedBookingId = null,
+        string ipAddress = "")
+    {
+        var minted = new List<CustomerCouponDto>();
+        if (netScore < 5) return minted;
+
+        var settings = await GetOrCreateSettingsAsync(business.Id);
+        DateTime? expiresAt = settings.DefaultValidityDays > 0
+            ? DateTime.UtcNow.AddDays(settings.DefaultValidityDays)
+            : null;
+
+        var existingGrants = await _db.LoyaltyMilestoneGrants
+            .Where(g => g.BusinessId == business.Id && g.CampaignId == campaign.Id && g.CustomerAccountId == customer.Id)
+            .Select(g => new { g.CycleNumber, g.MilestoneStep })
+            .ToListAsync();
+
+        var grantedSet = existingGrants
+            .Select(g => (g.CycleNumber, g.MilestoneStep))
+            .ToHashSet();
+
+        var maxCycle = ((netScore - 1) / 10) + 1;
+        var midPct = Math.Clamp(campaign.MidMilestonePercent > 0 ? campaign.MidMilestonePercent : 20, 1, 100);
+        var changed = false;
+
+        for (var cycle = 1; cycle <= maxCycle; cycle++)
+        {
+            var step5Threshold = (cycle - 1) * 10 + 5;
+            if (netScore >= step5Threshold && !grantedSet.Contains((cycle, 5)))
+            {
+                var coupon = await CreateCouponEntityAsync(
+                    business: business,
+                    customerAccountId: customer.Id,
+                    title: $"Cupón Regalo · Corte #5 ({midPct}% OFF)",
+                    description: $"{midPct}% de descuento automático por alcanzar 5 cortes en la Tarjeta de Puntos (Ciclo {cycle}).",
+                    discountValue: midPct,
+                    sourceType: CouponSourceTypes.Campaign,
+                    relatedCustomerAccountId: null,
+                    relatedBookingId: relatedBookingId,
+                    expiresAtUtc: expiresAt
+                );
+                _db.CustomerCoupons.Add(coupon);
+                _db.LoyaltyMilestoneGrants.Add(new LoyaltyMilestoneGrant
+                {
+                    BusinessId = business.Id,
+                    CampaignId = campaign.Id,
+                    CustomerAccountId = customer.Id,
+                    CycleNumber = cycle,
+                    MilestoneStep = 5,
+                    CouponId = coupon.Id,
+                    DiscountPercent = midPct,
+                    CreatedAtUtc = DateTime.UtcNow,
+                });
+                AddMovement(
+                    businessId: business.Id,
+                    couponId: coupon.Id,
+                    couponCode: coupon.Code,
+                    customerId: customer.Id,
+                    customerName: customer.FullName,
+                    movementType: CouponMovementTypes.IssuedLoyaltyMilestone,
+                    discountValue: midPct,
+                    actorType: "system",
+                    actorUserId: null,
+                    actorName: "Tarjeta 10 Cortes",
+                    details: $"Cupón regalo automático ({midPct}% OFF) acreditado a {customer.FullName} al completar el corte #5 (Ciclo {cycle}).",
+                    ipAddress: ipAddress,
+                    isSuspicious: false,
+                    severity: "info",
+                    anomalyReason: null
+                );
+                grantedSet.Add((cycle, 5));
+                minted.Add(ToCouponDto(coupon));
+                changed = true;
+            }
+
+            var step10Threshold = cycle * 10;
+            if (netScore >= step10Threshold && !grantedSet.Contains((cycle, 10)))
+            {
+                var coupon = await CreateCouponEntityAsync(
+                    business: business,
+                    customerAccountId: customer.Id,
+                    title: "Corte Gratis · 10 Cortes Completados",
+                    description: $"100% de descuento (1 corte gratis) automático por completar los 10 sellos de la Tarjeta de Puntos (Ciclo {cycle}).",
+                    discountValue: 100,
+                    sourceType: CouponSourceTypes.Campaign,
+                    relatedCustomerAccountId: null,
+                    relatedBookingId: relatedBookingId,
+                    expiresAtUtc: expiresAt
+                );
+                _db.CustomerCoupons.Add(coupon);
+                _db.LoyaltyMilestoneGrants.Add(new LoyaltyMilestoneGrant
+                {
+                    BusinessId = business.Id,
+                    CampaignId = campaign.Id,
+                    CustomerAccountId = customer.Id,
+                    CycleNumber = cycle,
+                    MilestoneStep = 10,
+                    CouponId = coupon.Id,
+                    DiscountPercent = 100,
+                    CreatedAtUtc = DateTime.UtcNow,
+                });
+                AddMovement(
+                    businessId: business.Id,
+                    couponId: coupon.Id,
+                    couponCode: coupon.Code,
+                    customerId: customer.Id,
+                    customerName: customer.FullName,
+                    movementType: CouponMovementTypes.IssuedLoyaltyMilestone,
+                    discountValue: 100,
+                    actorType: "system",
+                    actorUserId: null,
+                    actorName: "Tarjeta 10 Cortes",
+                    details: $"Cupón de Corte Gratis (100% OFF) acreditado a {customer.FullName} al completar los 10 cortes (Ciclo {cycle}).",
+                    ipAddress: ipAddress,
+                    isSuspicious: false,
+                    severity: "info",
+                    anomalyReason: null
+                );
+                grantedSet.Add((cycle, 10));
+                minted.Add(ToCouponDto(coupon));
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            await _db.SaveChangesAsync();
+        }
+
+        return minted;
+    }
+
+    /// <summary>
     /// Verifica o consume un cupón a partir del QR escaneado (o código manual).
     /// Si consume=true, lo elimina de la bolsa activa atómicamente y registra auditoría.
     /// Si es inválido, manipulado, de otro negocio o ya usado, registra alerta de movimiento extraño.

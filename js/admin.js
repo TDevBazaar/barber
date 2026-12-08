@@ -134,6 +134,14 @@
     infractionFormError: document.getElementById('infractionFormError'),
     infractionSubmitBtn: document.getElementById('infractionSubmitBtn'),
 
+    featuredLoyaltyAdminCard: document.getElementById('featuredLoyaltyAdminCard'),
+    featuredLoyaltyAdminTitle: document.getElementById('featuredLoyaltyAdminTitle'),
+    featuredLoyaltyAdminStats: document.getElementById('featuredLoyaltyAdminStats'),
+    featuredLoyaltyForm: document.getElementById('featuredLoyaltyForm'),
+    featuredLoyaltyPct: document.getElementById('featuredLoyaltyPct'),
+    saveFeaturedLoyaltyBtn: document.getElementById('saveFeaturedLoyaltyBtn'),
+    openFeaturedLoyaltyStandingsBtn: document.getElementById('openFeaturedLoyaltyStandingsBtn'),
+
     adminCampaignsList: document.getElementById('adminCampaignsList'),
     openNewCampaignBtn: document.getElementById('openNewCampaignBtn'),
     campaignModal: document.getElementById('campaignModal'),
@@ -546,8 +554,29 @@
 
   function renderCampaigns() {
     if (!el.adminCampaignsList) return;
-    if (state.campaigns.length === 0) {
-      el.adminCampaignsList.innerHTML = '<div class="empty-state">No has creado campañas todavía. Crea un Top 3 o una misión con recompensa para fidelizar clientes.</div>';
+
+    const featured = state.campaigns.find((c) => c.isFeaturedPermanent || c.mode === 'loyalty_card');
+    if (el.featuredLoyaltyAdminCard) {
+      if (featured) {
+        el.featuredLoyaltyAdminCard.hidden = false;
+        if (el.featuredLoyaltyAdminTitle) el.featuredLoyaltyAdminTitle.textContent = featured.title || 'Tarjeta de Puntos · 10 Cortes';
+        if (el.featuredLoyaltyAdminStats) {
+          el.featuredLoyaltyAdminStats.textContent = `${featured.participantsCount} clientes · ${featured.goalReachedCount} con premio desbloqueado`;
+        }
+        if (el.featuredLoyaltyPct && document.activeElement !== el.featuredLoyaltyPct) {
+          el.featuredLoyaltyPct.value = String(featured.midMilestonePercent || 20);
+        }
+        if (el.openFeaturedLoyaltyStandingsBtn) {
+          el.openFeaturedLoyaltyStandingsBtn.setAttribute('data-view-standings', featured.id);
+        }
+      } else {
+        el.featuredLoyaltyAdminCard.hidden = true;
+      }
+    }
+
+    const regularCampaigns = state.campaigns.filter((c) => !c.isFeaturedPermanent && c.mode !== 'loyalty_card');
+    if (regularCampaigns.length === 0) {
+      el.adminCampaignsList.innerHTML = '<div class="empty-state">Además de tu Tarjeta de 10 Cortes fija arriba, puedes crear campañas temporales (Top 3 o misiones) desde "+ Nueva campaña".</div>';
       return;
     }
 
@@ -556,7 +585,7 @@
     const metricLabels = { visits: 'Más visitas', spend: 'Mayor gasto', referrals: 'Traer acompañantes' };
     const currency = (state.business && state.business.currency) || 'CUP';
 
-    el.adminCampaignsList.innerHTML = state.campaigns.map((c) => {
+    el.adminCampaignsList.innerHTML = regularCampaigns.map((c) => {
       const modeText = c.mode === 'ranking'
         ? `Ranking Top ${c.topCount}`
         : `Misión · Meta: ${API.formatMetricScore(c.targetValue || 1, c.metricType, currency)}`;
@@ -617,9 +646,15 @@
       const currency = (state.business && state.business.currency) || 'CUP';
       const bizName = (state.business && state.business.name) || 'nuestro negocio';
 
-      el.standingsEyebrow.textContent = c.mode === 'ranking' ? `RANKING TOP ${c.topCount}` : 'PROGRESO DE MISIÓN';
+      const isLoyalty = c.mode === 'loyalty_card' || c.isFeaturedPermanent;
+      const midPct = c.midMilestonePercent || 20;
+      el.standingsEyebrow.textContent = isLoyalty
+        ? `TARJETA 10 CORTES · CORTE 5: ${midPct}% OFF · CORTE 10: GRATIS`
+        : (c.mode === 'ranking' ? `RANKING TOP ${c.topCount}` : 'PROGRESO DE MISIÓN');
       el.standingsModalTitle.textContent = c.title;
-      el.standingsModalMeta.textContent = `Recompensa: ${c.rewardTitle || '—'} · Vigencia: ${c.startDate} al ${c.endDate}`;
+      el.standingsModalMeta.textContent = isLoyalty
+        ? `Cada cita completada marca +1 bolita. Usa +1 o -1 para sumar cortes manuales o descontar infracciones.`
+        : `Recompensa: ${c.rewardTitle || '—'} · Vigencia: ${c.startDate} al ${c.endDate}`;
 
       // Poblar selector de clientes para acreditar +1 acompañante / bono presencial
       if (state.customers.length === 0) {
@@ -641,10 +676,25 @@
       }
 
       el.standingsList.innerHTML = rows.map((r) => {
-        const scoreStr = API.formatMetricScore(r.score, c.metricType, currency);
+        const sNum = Math.max(0, Math.floor(Number(r.score) || 0));
+        const stamps = sNum === 0 ? 0 : (sNum % 10 === 0 ? 10 : sNum % 10);
+        const cycle = sNum === 0 ? 1 : Math.floor((sNum - 1) / 10) + 1;
+        const scoreStr = isLoyalty
+          ? `${stamps}/10 sellos${cycle > 1 ? ` (Ciclo ${cycle} · ${sNum} total)` : ''}`
+          : API.formatMetricScore(r.score, c.metricType, currency);
         const waPhone = API.cleanPhoneForWhatsApp(r.phone);
-        const waMsg = `Hola ${r.fullName}, ¡felicidades! De parte de ${bizName}, alcanzaste la recompensa (${c.rewardTitle}) en la campaña "${c.title}". ¡Te esperamos para reclamarla!`;
+        const waMsg = isLoyalty
+          ? `Hola ${r.fullName}, llevas ${stamps}/10 cortes en tu Tarjeta de Puntos de ${bizName}. ¡Sigue acumulando para tu cupón de ${midPct}% OFF y tu Corte Gratis!`
+          : `Hola ${r.fullName}, ¡felicidades! De parte de ${bizName}, alcanzaste la recompensa (${c.rewardTitle}) en la campaña "${c.title}". ¡Te esperamos para reclamarla!`;
         const waUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(waMsg)}` : null;
+
+        let badgeHtml = '';
+        if (isLoyalty) {
+          if (stamps === 10) badgeHtml = '<span class="mini-pill mini-pill-green">👑 Corte Gratis (10/10)</span>';
+          else if (stamps >= 5) badgeHtml = `<span class="mini-pill mini-pill-accent">🎁 Cupón ${midPct}% OFF</span>`;
+        } else if (r.goalReached) {
+          badgeHtml = '<span class="mini-pill mini-pill-green">Ganador / Meta</span>';
+        }
 
         return `
           <div class="standing-row ${r.goalReached ? 'is-top' : ''}">
@@ -657,16 +707,22 @@
             </div>
             <div class="standing-right">
               <span class="standing-score mono">${escapeHtml(scoreStr)}</span>
-              ${r.goalReached ? '<span class="mini-pill mini-pill-green">Ganador / Meta</span>' : ''}
+              ${badgeHtml}
               ${waUrl ? `<a href="${waUrl}" target="_blank" rel="noopener noreferrer" class="action-chip action-chip-wa">WhatsApp</a>` : ''}
+              <button type="button" class="action-chip"
+                data-campaign-quick-plus="${c.id}" data-customer-id="${r.customerId}" data-customer-name="${escapeHtml(r.fullName)}">
+                +1 Sello
+              </button>
               <button type="button" class="action-chip action-chip-danger"
                 data-campaign-infraction="${c.id}" data-customer-id="${r.customerId}" data-customer-name="${escapeHtml(r.fullName)}">
-                -1 Infracción
+                -1 Punto
               </button>
-              <button type="button" class="action-chip ${r.rewardClaimed ? '' : 'action-chip-primary'}"
-                data-toggle-claim="${c.id}" data-customer-id="${r.customerId}" data-next-claimed="${!r.rewardClaimed}">
-                ${r.rewardClaimed ? 'Premio entregado ✓' : 'Entregar premio'}
-              </button>
+              ${!isLoyalty ? `
+                <button type="button" class="action-chip ${r.rewardClaimed ? '' : 'action-chip-primary'}"
+                  data-toggle-claim="${c.id}" data-customer-id="${r.customerId}" data-next-claimed="${!r.rewardClaimed}">
+                  ${r.rewardClaimed ? 'Premio entregado ✓' : 'Entregar premio'}
+                </button>
+              ` : ''}
             </div>
           </div>
         `;
@@ -906,6 +962,7 @@
         if (idx >= 0) state.bookings[idx] = updated;
         if (status === 'completed' || status === 'cancelled') {
           state.campaigns = await API.getCampaigns(state.token);
+          if (status === 'completed') await refreshCouponsOverview();
         }
         renderAll();
         showToast(status === 'cancelled' ? 'Cita cancelada y horario liberado' : 'Estado actualizado');
@@ -1433,6 +1490,7 @@
   const MOVEMENT_LABELS = {
     issued_referral_inviter: 'Emitido · Invitador',
     issued_referral_invited: 'Emitido · Referido',
+    issued_loyalty_milestone: 'Emitido · 10 Cortes',
     issued_manual: 'Emitido · Admin',
     redeemed_qr: 'Canjeado · QR',
     redeemed_manual: 'Canjeado · Código',
@@ -1992,6 +2050,31 @@
       return;
     }
 
+    // Sumar +1 punto/sello rápido directo desde el ranking de campaña
+    const cmpPlusBtn = event.target.closest('[data-campaign-quick-plus]');
+    if (cmpPlusBtn) {
+      const cid = cmpPlusBtn.getAttribute('data-campaign-quick-plus');
+      const custId = cmpPlusBtn.getAttribute('data-customer-id');
+      const custName = cmpPlusBtn.getAttribute('data-customer-name') || 'este cliente';
+      cmpPlusBtn.disabled = true;
+      try {
+        const res = await API.addCampaignBonus(state.token, cid, {
+          customerAccountId: custId,
+          amount: 1,
+          note: 'Sello manual (+1) agregado por admin',
+        });
+        state.campaigns = await API.getCampaigns(state.token);
+        await refreshCouponsOverview();
+        renderAll();
+        await openStandingsModal(cid);
+        const extra = res && res.mintedCoupons > 0 ? ' · ¡Cupón QR de regalo emitido automáticamente!' : '';
+        showToast(`+1 sello sumado a ${custName}${extra}`);
+      } catch (err) {
+        showToast(err.message || 'No se pudo sumar el punto.');
+      }
+      return;
+    }
+
     // Descontar -1 punto de infracción directo desde el ranking de campaña
     const cmpInfBtn = event.target.closest('[data-campaign-infraction]');
     if (cmpInfBtn) {
@@ -2049,6 +2132,26 @@
       el.infCancelBookingCheck.checked = isStillOpen && !wasSameDayCancel;
       el.infractionFormError.textContent = '';
       openModal('infractionModal');
+    }
+  });
+
+  el.featuredLoyaltyForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pct = parseInt(el.featuredLoyaltyPct?.value || '20', 10);
+    if (Number.isNaN(pct) || pct < 1 || pct > 100) {
+      showToast('El porcentaje debe estar entre 1% y 100%.');
+      return;
+    }
+    setLoading(el.saveFeaturedLoyaltyBtn, true, 'Guardando…', 'Guardar % del Corte #5');
+    try {
+      await API.updateFeaturedLoyalty(state.token, { midMilestonePercent: pct });
+      state.campaigns = await API.getCampaigns(state.token);
+      renderAll();
+      showToast(`Cupón del Corte #5 actualizado a ${pct}% OFF`);
+    } catch (err) {
+      showToast(err.message || 'No se pudo actualizar el porcentaje.');
+    } finally {
+      setLoading(el.saveFeaturedLoyaltyBtn, false, 'Guardando…', 'Guardar % del Corte #5');
     }
   });
 

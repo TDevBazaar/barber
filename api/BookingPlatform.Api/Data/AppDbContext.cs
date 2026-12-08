@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
     public DbSet<CustomerCoupon> CustomerCoupons => Set<CustomerCoupon>();
     public DbSet<CouponReferralGrant> CouponReferralGrants => Set<CouponReferralGrant>();
     public DbSet<CouponMovement> CouponMovements => Set<CouponMovement>();
+    public DbSet<LoyaltyMilestoneGrant> LoyaltyMilestoneGrants => Set<LoyaltyMilestoneGrant>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -307,6 +308,17 @@ public class AppDbContext : DbContext
             e.Property(x => x.IpAddress).HasMaxLength(64);
             e.Property(x => x.Severity).HasMaxLength(20).IsRequired();
             e.Property(x => x.AnomalyReason).HasMaxLength(300);
+            e.HasOne(x => x.Business)
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LoyaltyMilestoneGrant>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.BusinessId, x.CampaignId, x.CustomerAccountId, x.CycleNumber, x.MilestoneStep }).IsUnique();
+            e.HasIndex(x => new { x.BusinessId, x.CustomerAccountId });
             e.HasOne(x => x.Business)
                 .WithMany()
                 .HasForeignKey(x => x.BusinessId)

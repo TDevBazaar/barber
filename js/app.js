@@ -1038,9 +1038,14 @@
     } else {
       el.profileCampaignsList.innerHTML = state.campaigns.map((c) => {
         const me = c.me;
+        const isLoyalty = c.mode === 'loyalty_card' || c.isFeaturedPermanent;
         const scoreStr = API.formatMetricScore(me ? me.score : 0, c.metricType, currency);
         let right = 'No inscrito';
-        if (me && me.isEnrolled) {
+        if (isLoyalty && me) {
+          const stamps = Number(me.currentCardStamps) || 0;
+          const cycle = Number(me.currentCycle) || 1;
+          right = `${stamps}/10 sellos${cycle > 1 ? ` · C${cycle}` : ''}`;
+        } else if (me && me.isEnrolled) {
           if (me.rewardClaimed) right = 'Premio entregado ✓';
           else if (me.goalReached) right = c.mode === 'ranking' ? `Top #${me.rank} · ¡Ganando!` : '¡Meta cumplida!';
           else right = c.mode === 'ranking' && me.rank ? `#${me.rank} · ${scoreStr}` : scoreStr;
@@ -1170,8 +1175,160 @@
   }
 
   /* =========================================================================
-     RENDER: CAMPAÑAS, MISIONES Y PODIO TOP 3
+     RENDER: CAMPAÑA DESTACADA (TARJETA 10 CORTES) + CAMPAÑAS Y PODIO TOP 3
   ========================================================================= */
+  function renderFeaturedLoyaltyCard(c) {
+    const bizName = (state.business && state.business.name) || '3N1K BARBER';
+    const midPct = Math.max(1, Math.min(100, Number(c.midMilestonePercent) || 20));
+    const loggedIn = Boolean(state.customer);
+    const me = c.me || null;
+    const totalScore = loggedIn && me ? Math.max(0, Math.floor(Number(me.score) || 0)) : 0;
+    const stamps = loggedIn && me
+      ? (typeof me.currentCardStamps === 'number'
+          ? me.currentCardStamps
+          : (totalScore === 0 ? 0 : (totalScore % 10 === 0 ? 10 : totalScore % 10)))
+      : 0;
+    const cycle = loggedIn && me && me.currentCycle ? me.currentCycle : 1;
+    const midUnlocked = loggedIn && stamps >= 5;
+    const finalUnlocked = loggedIn && stamps >= 10;
+    const midCouponId = me && me.midRewardCouponId ? me.midRewardCouponId : null;
+    const finalCouponId = me && me.finalRewardCouponId ? me.finalRewardCouponId : null;
+
+    const checkSvg = `
+      <svg class="loyalty-check-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 12.8L9.6 17.4L19 7.6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+
+    const dotsHtml = Array.from({ length: 10 }, (_, idx) => {
+      const step = idx + 1;
+      const isStamped = loggedIn && step <= stamps;
+      const isMid = step === 5;
+      const isFinal = step === 10;
+      const classes = ['loyalty-stamp'];
+      if (isStamped) classes.push('is-stamped');
+      else classes.push('is-pending');
+      if (isMid) classes.push('is-milestone-mid');
+      if (isFinal) classes.push('is-milestone-final');
+
+      let caption = '';
+      if (isMid) caption = `<span class="loyalty-stamp-tag mono">${midPct}%</span>`;
+      else if (isFinal) caption = `<span class="loyalty-stamp-tag mono">GRATIS</span>`;
+
+      const ariaText = isStamped
+        ? `Corte ${step} completado`
+        : (isMid ? `Corte 5: cupón ${midPct}% OFF` : (isFinal ? 'Corte 10: corte gratis' : `Corte ${step} pendiente`));
+
+      return `
+        <div class="${classes.join(' ')}" role="listitem" aria-label="${ariaText}">
+          <div class="loyalty-dot">
+            ${isStamped ? checkSvg : `<span class="loyalty-dot-num mono">${step}</span>`}
+          </div>
+          ${caption}
+        </div>
+      `;
+    }).join('');
+
+    const midStatusHtml = !loggedIn
+      ? `<span class="loyalty-milestone-status">Cupón QR automático en tu bolsa</span>`
+      : (midCouponId
+          ? `<button type="button" class="btn btn-light btn-sm loyalty-qr-btn" data-open-coupon-qr="${escapeHtml(midCouponId)}">Ver QR ${midPct}% OFF →</button>`
+          : (midUnlocked
+              ? `<span class="loyalty-milestone-status is-done">Desbloqueado ✓ · En tu bolsa / canjeado</span>`
+              : `<span class="loyalty-milestone-status">Te faltan <strong>${5 - stamps}</strong> ${5 - stamps === 1 ? 'corte' : 'cortes'}</span>`));
+
+    const finalStatusHtml = !loggedIn
+      ? `<span class="loyalty-milestone-status">Cupón QR 100% gratis en tu bolsa</span>`
+      : (finalCouponId
+          ? `<button type="button" class="btn btn-light btn-sm loyalty-qr-btn" data-open-coupon-qr="${escapeHtml(finalCouponId)}">Ver QR Corte Gratis →</button>`
+          : (finalUnlocked
+              ? `<span class="loyalty-milestone-status is-done">¡Corte Gratis desbloqueado! ✓</span>`
+              : `<span class="loyalty-milestone-status">Te faltan <strong>${10 - stamps}</strong> ${10 - stamps === 1 ? 'corte' : 'cortes'}</span>`));
+
+    const footerActionsHtml = !loggedIn
+      ? `
+        <button type="button" class="btn btn-primary btn-sm" data-open-loyalty-auth="register">
+          <span>Activar mi tarjeta (Crear cuenta)</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-open-loyalty-auth="login">
+          <span>Ya tengo cuenta</span>
+        </button>
+      `
+      : `
+        <a href="#reservar" class="btn btn-primary btn-sm">
+          <span>Reservar próximo corte</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm" data-open-my-wallet="1">
+          <span>Ver mi bolsa QR</span>
+        </button>
+      `;
+
+    const counterLabel = !loggedIn
+      ? '0 / 10 SELLOS'
+      : (stamps === 10
+          ? '10 / 10 · ¡COMPLETA!'
+          : `${stamps} / 10 SELLOS${cycle > 1 ? ` · CICLO ${cycle}` : ''}`);
+
+    return `
+      <article class="loyalty-featured-banner" aria-label="${escapeHtml(c.title)}">
+        <!-- Tarjeta física/digital con las 10 bolitas -->
+        <div class="loyalty-stamp-card">
+          <div class="loyalty-card-glow" aria-hidden="true"></div>
+          <div class="loyalty-card-head">
+            <div>
+              <span class="loyalty-brand-eyebrow mono">${escapeHtml(bizName.toUpperCase())} · ★ DESTACADA</span>
+              <h3 class="loyalty-card-title">Tarjeta de puntos</h3>
+            </div>
+            <span class="loyalty-counter-pill mono ${stamps >= 5 ? 'is-unlocked' : ''}">${escapeHtml(counterLabel)}</span>
+          </div>
+
+          <div class="loyalty-stamps-grid" role="list" aria-label="Progreso de 10 cortes">
+            ${dotsHtml}
+          </div>
+
+          <div class="loyalty-card-punchline">
+            <strong>Corte 5: <span class="loyalty-accent">${midPct}% OFF</span> · Corte 10: <span class="loyalty-accent">1 Corte Gratis</span></strong>
+            <span class="mono">SIEMPRE ACTIVA · 1 SELLO POR CITA COMPLETADA</span>
+          </div>
+        </div>
+
+        <!-- Columna de recompensas, estado QR y acción -->
+        <div class="loyalty-aside">
+          <div class="loyalty-aside-head">
+            <span class="service-badge service-badge-accent mono">CAMPAÑA PRINCIPAL · SIEMPRE ACTIVA</span>
+            <p class="loyalty-aside-desc">${escapeHtml(c.description || 'Completa 10 cortes y desbloquea premios automáticos con código QR único en tu bolsa.')}</p>
+          </div>
+
+          <div class="loyalty-milestones-list">
+            <div class="loyalty-milestone-item ${midUnlocked ? 'is-unlocked' : ''}">
+              <div class="loyalty-milestone-num mono">05</div>
+              <div class="loyalty-milestone-body">
+                <strong>Cupón regalo · ${midPct}% OFF</strong>
+                ${midStatusHtml}
+              </div>
+            </div>
+
+            <div class="loyalty-milestone-item ${finalUnlocked ? 'is-unlocked' : ''}">
+              <div class="loyalty-milestone-num mono">10</div>
+              <div class="loyalty-milestone-body">
+                <strong>1 Corte Gratis (100% OFF)</strong>
+                ${finalStatusHtml}
+              </div>
+            </div>
+          </div>
+
+          <p class="loyalty-policy-hint">
+            Cada cita completada marca una bolita automáticamente. Las infracciones (cancelar el mismo día o llegar 10 min tarde) pueden descontar -1 punto.
+          </p>
+
+          <div class="loyalty-aside-actions">
+            ${footerActionsHtml}
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   function renderCampaignsSection() {
     const hasCampaigns = state.campaigns.length > 0;
     if (el.campaignsSection) el.campaignsSection.hidden = !hasCampaigns;
@@ -1182,7 +1339,17 @@
     const currency = (state.business && state.business.currency) || 'CUP';
     const metricLabels = { visits: 'Visitas', spend: 'Mayor gasto', referrals: 'Acompañantes' };
 
-    el.campaignsGrid.innerHTML = state.campaigns.map((c) => {
+    const ordered = [...state.campaigns].sort((a, b) => {
+      const af = a.isFeaturedPermanent || a.mode === 'loyalty_card' ? 1 : 0;
+      const bf = b.isFeaturedPermanent || b.mode === 'loyalty_card' ? 1 : 0;
+      return bf - af;
+    });
+
+    el.campaignsGrid.innerHTML = ordered.map((c) => {
+      if (c.mode === 'loyalty_card' || c.isFeaturedPermanent) {
+        return renderFeaturedLoyaltyCard(c);
+      }
+
       const modeBadge = c.mode === 'ranking' ? `RANKING TOP ${c.topCount}` : 'MISIÓN';
       const metricBadge = metricLabels[c.metricType] || c.metricType;
       const daysLabel = c.status === 'upcoming'
@@ -2454,10 +2621,26 @@
   }
 
   document.addEventListener('click', async (event) => {
+    const loyaltyAuthBtn = event.target.closest('[data-open-loyalty-auth]');
+    if (loyaltyAuthBtn) {
+      openAuthOrProfile(loyaltyAuthBtn.getAttribute('data-open-loyalty-auth') || 'register');
+      return;
+    }
+
+    const myWalletBtn = event.target.closest('[data-open-my-wallet]');
+    if (myWalletBtn) {
+      openAuthOrProfile('login');
+      return;
+    }
+
     const openQrBtn = event.target.closest('[data-open-coupon-qr]');
     if (openQrBtn) {
       const cid = openQrBtn.getAttribute('data-open-coupon-qr');
-      const found = (state.customerCoupons || []).find((c) => c.id === cid);
+      let found = (state.customerCoupons || []).find((c) => c.id === cid);
+      if (!found && state.customerToken) {
+        await syncCustomerSession();
+        found = (state.customerCoupons || []).find((c) => c.id === cid);
+      }
       if (found) openCouponQrModal(found);
       return;
     }

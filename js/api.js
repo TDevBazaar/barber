@@ -255,6 +255,7 @@ window.PlatformAPI = (() => {
   const getCampaigns = (token) => request('/api/admin/campaigns', { token });
   const createCampaign = (token, payload) => request('/api/admin/campaigns', { method: 'POST', body: payload, token });
   const updateCampaign = (token, id, payload) => request(`/api/admin/campaigns/${id}`, { method: 'PUT', body: payload, token });
+  const updateFeaturedLoyalty = (token, payload) => request('/api/admin/campaigns/featured-loyalty', { method: 'PUT', body: payload, token });
   const deleteCampaign = (token, id) => request(`/api/admin/campaigns/${id}`, { method: 'DELETE', token });
   const getCampaignStandings = (token, id) => request(`/api/admin/campaigns/${id}/standings`, { token });
   const addCampaignBonus = (token, id, payload) => request(`/api/admin/campaigns/${id}/bonus`, { method: 'POST', body: payload, token });
@@ -331,6 +332,7 @@ window.PlatformAPI = (() => {
     getCampaigns,
     createCampaign,
     updateCampaign,
+    updateFeaturedLoyalty,
     deleteCampaign,
     getCampaignStandings,
     addCampaignBonus,

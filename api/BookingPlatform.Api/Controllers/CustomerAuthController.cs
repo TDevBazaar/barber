@@ -134,6 +134,10 @@ public class CustomerAuthController : ControllerBase
             .Take(30)
             .ToListAsync();
 
+        // Evaluar si el cliente alcanzó hitos de la Tarjeta de 10 Cortes y asegurar sus cupones QR
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        await _campaigns.EvaluateLoyaltyForCustomerAsync(business, customer.Id, null, ip);
+
         var campaigns = await _campaigns.GetPublicCampaignsAsync(business, customer.Id);
         var coupons = await _coupons.GetCustomerWalletAsync(business.Id, customer.Id);
 

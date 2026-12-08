@@ -6,16 +6,19 @@ using Microsoft.EntityFrameworkCore;
 namespace BookingPlatform.Api.Services;
 
 /// <summary>
-/// Motor de campañas: calcula rankings (Top N) y progreso de misiones en vivo
-/// a partir de citas COMPLETADAS + créditos manuales dentro de la vigencia.
+/// Motor de campañas: calcula rankings (Top N), misiones y la Tarjeta Destacada
+/// de 10 Cortes (al corte 5 cupón % configurable por admin, al corte 10 corte gratis)
+/// a partir de citas COMPLETADAS + créditos/infracciones manuales (+/-).
 /// </summary>
 public class CampaignService
 {
     private readonly AppDbContext _db;
+    private readonly CouponService _coupons;
 
-    public CampaignService(AppDbContext db)
+    public CampaignService(AppDbContext db, CouponService coupons)
     {
         _db = db;
+        _coupons = coupons;
     }
 
     public record StandingRow(
@@ -47,6 +50,7 @@ public class CampaignService
 
     public static string GetStatus(Campaign c, DateOnly today)
     {
+        if (c.IsFeaturedPermanent) return "active";
         if (!c.IsActive) return "paused";
         if (today < c.StartDate) return "upcoming";
         if (today > c.EndDate) return "ended";
@@ -55,6 +59,7 @@ public class CampaignService
 
     public static int DaysLeft(Campaign c, DateOnly today)
     {
+        if (c.IsFeaturedPermanent) return 9999;
         if (today > c.EndDate) return 0;
         return c.EndDate.DayNumber - today.DayNumber;
     }
@@ -65,6 +70,90 @@ public class CampaignService
         if (parts.Length == 0) return "Cliente";
         if (parts.Length == 1) return parts[0];
         return $"{parts[0]} {char.ToUpperInvariant(parts[1][0])}.";
+    }
+
+    public static (int Stamps, int Cycle, int CompletedCards, bool MidUnlocked, bool FinalUnlocked) ComputeLoyaltyMetrics(decimal score)
+    {
+        var s = Math.Max(0, (int)Math.Floor(score));
+        var completedCards = s / 10;
+        var stamps = s == 0 ? 0 : (s % 10 == 0 ? 10 : s % 10);
+        var cycle = s == 0 ? 1 : ((s - 1) / 10) + 1;
+        return (stamps, cycle, completedCards, stamps >= 5, stamps == 10);
+    }
+
+    /// <summary>
+    /// Garantiza que cada negocio tenga siempre su campaña destacada permanente de 10 cortes activa.
+    /// </summary>
+    public async Task<Campaign> EnsureFeaturedLoyaltyCampaignAsync(Business business)
+    {
+        var existing = await _db.Campaigns
+            .FirstOrDefaultAsync(c => c.BusinessId == business.Id && (c.IsFeaturedPermanent || c.Mode == CampaignModes.LoyaltyCard));
+
+        if (existing is not null)
+        {
+            var dirty = false;
+            if (!existing.IsFeaturedPermanent) { existing.IsFeaturedPermanent = true; dirty = true; }
+            if (!existing.IsActive) { existing.IsActive = true; dirty = true; }
+            if (!existing.AutoEnroll) { existing.AutoEnroll = true; dirty = true; }
+            if (existing.Mode != CampaignModes.LoyaltyCard) { existing.Mode = CampaignModes.LoyaltyCard; dirty = true; }
+            if (existing.MidMilestonePercent <= 0 || existing.MidMilestonePercent > 100) { existing.MidMilestonePercent = 20; dirty = true; }
+            if (existing.EndDate.Year < 2090) { existing.EndDate = new DateOnly(2099, 12, 31); dirty = true; }
+            if (dirty) await _db.SaveChangesAsync();
+            return existing;
+        }
+
+        var created = new Campaign
+        {
+            BusinessId = business.Id,
+            Title = "Tarjeta de Puntos · 10 Cortes",
+            Description = "Completa tus citas y llena tus 10 sellos. Al 5º corte recibes un cupón regalo automático en tu bolsa QR y al 10º corte ¡tu próximo corte es gratis!",
+            Mode = CampaignModes.LoyaltyCard,
+            MetricType = CampaignMetrics.Visits,
+            TargetValue = 10,
+            TopCount = 3,
+            MidMilestonePercent = 20,
+            RewardTitle = "Corte 5: 20% OFF · Corte 10: Corte Gratis",
+            RewardDetails = "Al completar el corte 5 y el corte 10, tus cupones únicos QR se agregan automáticamente a tu bolsa.",
+            StartDate = new DateOnly(2025, 1, 1),
+            EndDate = new DateOnly(2099, 12, 31),
+            AutoEnroll = true,
+            IsActive = true,
+            IsFeaturedPermanent = true,
+        };
+        _db.Campaigns.Add(created);
+        await _db.SaveChangesAsync();
+        return created;
+    }
+
+    /// <summary>
+    /// Recalcula el puntaje real del cliente en la Tarjeta de 10 Cortes y emite automáticamente
+    /// los cupones QR de Corte #5 (% admin) o Corte #10 (100% gratis) si alcanzó el hito.
+    /// </summary>
+    public async Task<List<CustomerCouponDto>> EvaluateLoyaltyForCustomerAsync(
+        Business business,
+        Guid customerAccountId,
+        Guid? relatedBookingId = null,
+        string ipAddress = "")
+    {
+        var customer = await _db.CustomerAccounts
+            .FirstOrDefaultAsync(c => c.Id == customerAccountId && c.BusinessId == business.Id && c.IsActive);
+        if (customer is null) return new List<CustomerCouponDto>();
+
+        var campaign = await EnsureFeaturedLoyaltyCampaignAsync(business);
+
+        var completedCount = await _db.Bookings.AsNoTracking()
+            .CountAsync(b => b.BusinessId == business.Id
+                             && b.Status == BookingStatuses.Completed
+                             && b.CustomerAccountId == customer.Id
+                             && b.Date >= campaign.StartDate
+                             && b.Date <= campaign.EndDate);
+
+        var bonusSum = await _db.CampaignBonusEvents.AsNoTracking()
+            .Where(x => x.BusinessId == business.Id && x.CampaignId == campaign.Id && x.CustomerAccountId == customer.Id && x.MetricType == campaign.MetricType)
+            .SumAsync(x => (decimal?)x.Amount) ?? 0m;
+
+        var netScore = Math.Max(0, (int)Math.Floor(completedCount + bonusSum));
+        return await _coupons.EnsureLoyaltyMilestoneCouponsAsync(business, campaign, customer, netScore, relatedBookingId, ipAddress);
     }
 
     public async Task<List<StandingRow>> ComputeStandingsAsync(Campaign c)
@@ -113,6 +202,11 @@ public class CampaignService
             };
             score += bonuses.Where(x => x.CustomerAccountId == cust.Id).Sum(x => x.Amount);
 
+            if (c.Mode == CampaignModes.LoyaltyCard && score < 0)
+            {
+                score = 0;
+            }
+
             var tie = enrollmentMap.TryGetValue(cust.Id, out var en) ? en.EnrolledAtUtc : cust.CreatedAtUtc;
             rows.Add((cust, score, tie));
         }
@@ -133,9 +227,12 @@ public class CampaignService
                 currentRank = rank;
             }
 
-            var goalReached = c.Mode == CampaignModes.Mission
-                ? c.TargetValue.HasValue && r.Score >= c.TargetValue.Value
-                : currentRank.HasValue && currentRank.Value <= c.TopCount;
+            var goalReached = c.Mode switch
+            {
+                CampaignModes.LoyaltyCard => r.Score >= 5,
+                CampaignModes.Mission => c.TargetValue.HasValue && r.Score >= c.TargetValue.Value,
+                _ => currentRank.HasValue && currentRank.Value <= c.TopCount,
+            };
 
             enrollmentMap.TryGetValue(r.Customer.Id, out var enrollment);
 
@@ -177,9 +274,62 @@ public class CampaignService
         if (customerId.HasValue)
         {
             var mine = standings.FirstOrDefault(s => s.CustomerId == customerId.Value);
-            me = mine is null
-                ? new MyCampaignProgressDto(false, 0, null, false, false)
-                : new MyCampaignProgressDto(mine.IsEnrolled, mine.Score, mine.Rank, mine.GoalReached, mine.RewardClaimed);
+            if (mine is null)
+            {
+                me = new MyCampaignProgressDto(false, 0, null, false, false);
+            }
+            else if (c.Mode == CampaignModes.LoyaltyCard)
+            {
+                var (stamps, cycle, completedCards, midUnlocked, finalUnlocked) = ComputeLoyaltyMetrics(mine.Score);
+
+                // Buscar si los cupones QR de este ciclo siguen activos en la bolsa del cliente
+                var cycleGrants = await _db.LoyaltyMilestoneGrants.AsNoTracking()
+                    .Where(g => g.BusinessId == c.BusinessId
+                                && g.CampaignId == c.Id
+                                && g.CustomerAccountId == customerId.Value
+                                && g.CycleNumber == cycle)
+                    .ToListAsync();
+
+                Guid? midCouponId = null;
+                Guid? finalCouponId = null;
+                if (cycleGrants.Count > 0)
+                {
+                    var grantCouponIds = cycleGrants.Select(g => g.CouponId).ToList();
+                    var activeIds = await _db.CustomerCoupons.AsNoTracking()
+                        .Where(cp => cp.BusinessId == c.BusinessId
+                                     && cp.CustomerAccountId == customerId.Value
+                                     && cp.Status == CouponStatuses.Active
+                                     && grantCouponIds.Contains(cp.Id))
+                        .Select(cp => cp.Id)
+                        .ToListAsync();
+                    var activeSet = activeIds.ToHashSet();
+
+                    var g5 = cycleGrants.FirstOrDefault(g => g.MilestoneStep == 5);
+                    if (g5 is not null && activeSet.Contains(g5.CouponId)) midCouponId = g5.CouponId;
+
+                    var g10 = cycleGrants.FirstOrDefault(g => g.MilestoneStep == 10);
+                    if (g10 is not null && activeSet.Contains(g10.CouponId)) finalCouponId = g10.CouponId;
+                }
+
+                me = new MyCampaignProgressDto(
+                    mine.IsEnrolled,
+                    mine.Score,
+                    mine.Rank,
+                    mine.GoalReached,
+                    mine.RewardClaimed,
+                    stamps,
+                    cycle,
+                    completedCards,
+                    midUnlocked,
+                    finalUnlocked,
+                    midCouponId,
+                    finalCouponId
+                );
+            }
+            else
+            {
+                me = new MyCampaignProgressDto(mine.IsEnrolled, mine.Score, mine.Rank, mine.GoalReached, mine.RewardClaimed);
+            }
         }
 
         return new PublicCampaignDto(
@@ -200,16 +350,21 @@ public class CampaignService
             standings.Count,
             standings.Count(s => s.GoalReached),
             leaderboard,
-            me
+            me,
+            c.IsFeaturedPermanent,
+            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100)
         );
     }
 
     public async Task<List<PublicCampaignDto>> GetPublicCampaignsAsync(Business business, Guid? customerId)
     {
+        await EnsureFeaturedLoyaltyCampaignAsync(business);
+
         var today = Today(business);
         var campaigns = await _db.Campaigns.AsNoTracking()
-            .Where(c => c.BusinessId == business.Id && c.IsActive && c.EndDate >= today)
-            .OrderBy(c => c.EndDate)
+            .Where(c => c.BusinessId == business.Id && (c.IsFeaturedPermanent || (c.IsActive && c.EndDate >= today)))
+            .OrderByDescending(c => c.IsFeaturedPermanent)
+            .ThenBy(c => c.EndDate)
             .ToListAsync();
 
         var list = new List<PublicCampaignDto>();
@@ -241,7 +396,9 @@ public class CampaignService
             DaysLeft(c, today),
             standings.Count,
             standings.Count(s => s.GoalReached),
-            c.CreatedAtUtc
+            c.CreatedAtUtc,
+            c.IsFeaturedPermanent,
+            Math.Clamp(c.MidMilestonePercent > 0 ? c.MidMilestonePercent : 20, 1, 100)
         );
     }
 }

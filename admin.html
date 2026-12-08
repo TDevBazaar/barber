@@ -247,6 +247,36 @@
           <button type="button" class="btn btn-primary btn-sm" id="openNewCampaignBtn">+ Nueva campaña</button>
         </div>
 
+        <!-- Campaña destacada fija: Tarjeta de Puntos · 10 Cortes -->
+        <div class="admin-card featured-loyalty-admin-card" id="featuredLoyaltyAdminCard" hidden>
+          <div class="featured-loyalty-admin-head">
+            <div>
+              <span class="admin-eyebrow mono">★ CAMPAÑA DESTACADA · SIEMPRE ACTIVA ARRIBA</span>
+              <h3 class="card-title" style="margin:4px 0 6px;" id="featuredLoyaltyAdminTitle">Tarjeta de Puntos · 10 Cortes</h3>
+              <p class="card-desc" style="margin:0;">
+                Al completar cada cita se marca 1 sello (+1). Al <strong>corte 5</strong> el cliente recibe un cupón QR automático con el <strong>% que elijas abajo</strong>, y al <strong>corte 10</strong> recibe automáticamente <strong>1 corte gratis (100% OFF)</strong>.
+              </p>
+            </div>
+            <div class="featured-loyalty-admin-meta">
+              <span class="mini-pill mini-pill-green">SIEMPRE ACTIVA</span>
+              <span class="mini-pill" id="featuredLoyaltyAdminStats">0 clientes</span>
+            </div>
+          </div>
+
+          <form class="featured-loyalty-admin-controls" id="featuredLoyaltyForm">
+            <div class="field" style="min-width:190px; max-width:260px;">
+              <label for="featuredLoyaltyPct" class="field-label">% Cupón regalo al Corte #5</label>
+              <input type="number" id="featuredLoyaltyPct" class="field-input mono" min="1" max="100" value="20" required />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="saveFeaturedLoyaltyBtn">
+              <span class="btn-label">Guardar % del Corte #5</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="openFeaturedLoyaltyStandingsBtn">
+              <span>Ver clientes · +1 / -1 Puntos</span>
+            </button>
+          </form>
+        </div>
+
         <div class="entity-grid" id="adminCampaignsList">
           <div class="empty-state">Cargando campañas…</div>
         </div>

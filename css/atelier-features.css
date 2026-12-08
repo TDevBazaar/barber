@@ -2589,3 +2589,364 @@
     flex: 1 1 0;
   }
 }
+
+
+/* ==========================================================================
+   CAMPAÑA DESTACADA FIJA: TARJETA DE PUNTOS · 10 CORTES (RESPONSIVE)
+   Inspirada en tarjeta física de sellos + estética Obsidian Titanium & Latón
+   ========================================================================== */
+.loyalty-featured-banner {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(300px, 0.88fr);
+  gap: clamp(1.35rem, 3vw, 2.25rem);
+  padding: clamp(1.25rem, 2.8vw, 2rem);
+  border-radius: 1.5rem;
+  background: linear-gradient(155deg, #13141A 0%, #0B0C10 100%);
+  border: 1px solid rgba(200, 159, 101, 0.34);
+  border-top-color: rgba(232, 201, 146, 0.52);
+  box-shadow: 0 34px 70px -30px rgba(0, 0, 0, 0.88);
+  align-items: stretch;
+}
+
+/* Tarjeta metálica de sellos (izquierda) */
+.loyalty-stamp-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(1.2rem, 2.5vw, 1.75rem);
+  padding: clamp(1.35rem, 2.8vw, 2rem);
+  border-radius: 1.25rem;
+  background: linear-gradient(142deg, #1E1F27 0%, #121318 56%, #1B1712 100%);
+  border: 1px solid rgba(244, 241, 234, 0.12);
+  border-top-color: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 22px 44px -22px rgba(0, 0, 0, 0.82);
+}
+
+.loyalty-card-glow {
+  position: absolute;
+  top: -35%;
+  right: -18%;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(200, 159, 101, 0.22) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.loyalty-card-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.loyalty-brand-eyebrow {
+  display: block;
+  font-size: 0.66rem;
+  letter-spacing: 0.16em;
+  color: #E8C992;
+  margin-bottom: 0.25rem;
+}
+
+.loyalty-card-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.45rem, 2.6vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--ink-primary);
+}
+
+.loyalty-counter-pill {
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-specular);
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.loyalty-counter-pill.is-unlocked {
+  background: rgba(200, 159, 101, 0.2);
+  border-color: rgba(232, 201, 146, 0.55);
+  color: #F3D9A6;
+}
+
+/* Grilla 5x2 simétrica de las 10 bolitas (Corte 5 cierra fila 1, Corte 10 cierra fila 2) */
+.loyalty-stamps-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(0.65rem, 1.8vw, 1.15rem) clamp(0.45rem, 1.4vw, 0.95rem);
+  align-items: start;
+  justify-items: center;
+}
+
+.loyalty-stamp {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.loyalty-dot {
+  width: 100%;
+  max-width: 66px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition: transform 0.28s var(--ease-out-expo), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+/* Bolita pendiente con borde discontinuo (fiel a la referencia visual) */
+.loyalty-stamp.is-pending .loyalty-dot {
+  background: rgba(255, 255, 255, 0.025);
+  border: 2px dashed rgba(200, 159, 101, 0.42);
+  color: rgba(244, 241, 234, 0.72);
+}
+
+.loyalty-stamp.is-pending.is-milestone-mid .loyalty-dot {
+  border-color: rgba(232, 201, 146, 0.78);
+  background: rgba(200, 159, 101, 0.1);
+  color: #F3D9A6;
+}
+
+.loyalty-stamp.is-pending.is-milestone-final .loyalty-dot {
+  border-color: #E8C992;
+  background: linear-gradient(145deg, rgba(200, 159, 101, 0.2), rgba(200, 159, 101, 0.06));
+  color: #FCE4B4;
+  box-shadow: 0 0 22px rgba(200, 159, 101, 0.18);
+}
+
+/* Bolita completada: círculo lleno luminoso con check ✓ oscuro de alto contraste */
+.loyalty-stamp.is-stamped .loyalty-dot {
+  background: linear-gradient(135deg, #F0D59E 0%, #C89F65 100%);
+  border: 2px solid #F6E3BC;
+  color: #09090B;
+  box-shadow: 0 0 24px rgba(200, 159, 101, 0.36);
+}
+
+.loyalty-stamp.is-stamped.is-milestone-mid .loyalty-dot,
+.loyalty-stamp.is-stamped.is-milestone-final .loyalty-dot {
+  background: linear-gradient(135deg, #D9F99D 0%, #A3E635 100%);
+  border-color: #ECFCCB;
+  color: #0B1206;
+  box-shadow: 0 0 26px rgba(163, 230, 53, 0.42);
+}
+
+.loyalty-dot-num {
+  font-size: clamp(0.84rem, 1.5vw, 1.05rem);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.loyalty-check-icon {
+  width: 48%;
+  height: 48%;
+  display: block;
+}
+
+.loyalty-stamp-tag {
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  padding: 0.14rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(200, 159, 101, 0.18);
+  border: 1px solid rgba(232, 201, 146, 0.4);
+  color: #F3D9A6;
+  line-height: 1.2;
+}
+
+.loyalty-stamp.is-stamped .loyalty-stamp-tag {
+  background: rgba(163, 230, 53, 0.18);
+  border-color: rgba(190, 242, 100, 0.5);
+  color: #D9F99D;
+}
+
+.loyalty-card-punchline {
+  position: relative;
+  z-index: 1;
+  padding-top: 1rem;
+  border-top: 1px dashed rgba(244, 241, 234, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  text-align: center;
+}
+
+.loyalty-card-punchline strong {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 1.8vw, 1.24rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+}
+
+.loyalty-accent {
+  color: #E8C992;
+}
+
+.loyalty-card-punchline .mono {
+  font-size: 0.64rem;
+  color: var(--ink-muted);
+}
+
+/* Columna derecha: desglose de premios y botones QR / cuenta */
+.loyalty-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.1rem;
+}
+
+.loyalty-aside-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.loyalty-aside-desc {
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.loyalty-milestones-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.loyalty-milestone-item {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.88rem 1rem;
+  border-radius: 0.95rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-hairline);
+}
+
+.loyalty-milestone-item.is-unlocked {
+  background: rgba(163, 230, 53, 0.08);
+  border-color: rgba(190, 242, 100, 0.36);
+}
+
+.loyalty-milestone-num {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(200, 159, 101, 0.16);
+  border: 1px solid rgba(232, 201, 146, 0.42);
+  color: #E8C992;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.loyalty-milestone-item.is-unlocked .loyalty-milestone-num {
+  background: #BEF264;
+  border-color: #ECFCCB;
+  color: #0B1206;
+}
+
+.loyalty-milestone-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.loyalty-milestone-body strong {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.loyalty-milestone-status {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.loyalty-milestone-status strong {
+  color: #E8C992;
+  font-size: inherit;
+}
+
+.loyalty-milestone-status.is-done {
+  color: #BEF264;
+  font-weight: 600;
+}
+
+.loyalty-qr-btn {
+  padding: 0.38rem 0.78rem;
+  font-size: 0.74rem;
+}
+
+.loyalty-policy-hint {
+  font-size: 0.76rem;
+  color: rgba(154, 149, 140, 0.82);
+  line-height: 1.48;
+}
+
+.loyalty-aside-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* Responsive Tablet & Móvil */
+@media (max-width: 960px) {
+  .loyalty-featured-banner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .loyalty-featured-banner {
+    padding: 1rem;
+    border-radius: 1.25rem;
+    gap: 1.1rem;
+  }
+
+  .loyalty-stamp-card {
+    padding: 1.1rem 0.9rem;
+    border-radius: 1.05rem;
+  }
+
+  .loyalty-stamps-grid {
+    gap: 0.65rem 0.42rem;
+  }
+
+  .loyalty-dot {
+    max-width: 54px;
+  }
+
+  .loyalty-stamp-tag {
+    font-size: 0.54rem;
+    padding: 0.12rem 0.32rem;
+  }
+
+  .loyalty-aside-actions {
+    flex-direction: column;
+  }
+
+  .loyalty-aside-actions .btn {
+    width: 100%;
+  }
+}

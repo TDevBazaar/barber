@@ -47,7 +47,14 @@ public record MyCampaignProgressDto(
     decimal Score,
     int? Rank,
     bool GoalReached,
-    bool RewardClaimed
+    bool RewardClaimed,
+    int CurrentCardStamps = 0,
+    int CurrentCycle = 1,
+    int CompletedCards = 0,
+    bool MidRewardUnlocked = false,
+    bool FinalRewardUnlocked = false,
+    Guid? MidRewardCouponId = null,
+    Guid? FinalRewardCouponId = null
 );
 
 public record PublicCampaignDto(
@@ -68,7 +75,9 @@ public record PublicCampaignDto(
     int ParticipantsCount,
     int GoalReachedCount,
     List<PublicLeaderRowDto> Leaderboard,
-    MyCampaignProgressDto? Me
+    MyCampaignProgressDto? Me,
+    bool IsFeaturedPermanent = false,
+    int MidMilestonePercent = 20
 );
 
 // ---------- Campañas (panel del dueño) ----------
@@ -84,7 +93,14 @@ public record UpsertCampaignRequest(
     string StartDate,
     string EndDate,
     bool AutoEnroll,
-    bool IsActive
+    bool IsActive,
+    int? MidMilestonePercent = null
+);
+
+public record UpdateFeaturedLoyaltyRequest(
+    int MidMilestonePercent,
+    string? Title = null,
+    string? Description = null
 );
 
 public record AdminCampaignDto(
@@ -105,7 +121,9 @@ public record AdminCampaignDto(
     int DaysLeft,
     int ParticipantsCount,
     int GoalReachedCount,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    bool IsFeaturedPermanent = false,
+    int MidMilestonePercent = 20
 );
 
 public record AdminStandingRowDto(

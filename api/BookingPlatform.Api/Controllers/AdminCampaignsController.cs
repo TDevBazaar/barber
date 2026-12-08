@@ -28,9 +28,12 @@ public class AdminCampaignsController : ControllerBase
         if (business is null) return BadRequest(new { error = "No se especificó el negocio activo." });
 
         var today = CampaignService.Today(business);
+        await _campaigns.EnsureFeaturedLoyaltyCampaignAsync(business);
+
         var campaigns = await _db.Campaigns.AsNoTracking()
             .Where(c => c.BusinessId == business.Id)
-            .OrderByDescending(c => c.EndDate >= today)
+            .OrderByDescending(c => c.IsFeaturedPermanent)
+            .ThenByDescending(c => c.EndDate >= today)
             .ThenBy(c => c.StartDate)
             .ToListAsync();
 
@@ -54,6 +57,31 @@ public class AdminCampaignsController : ControllerBase
         return StatusCode(201, await _campaigns.ToAdminDtoAsync(entity, CampaignService.Today(business)));
     }
 
+    [HttpPut("api/admin/campaigns/featured-loyalty")]
+    public async Task<IActionResult> UpdateFeaturedLoyalty([FromBody] UpdateFeaturedLoyaltyRequest req)
+    {
+        var business = await GetBusiness();
+        if (business is null) return BadRequest(new { error = "No se especificó el negocio activo." });
+
+        var pct = Math.Clamp(req.MidMilestonePercent, 1, 100);
+        var entity = await _campaigns.EnsureFeaturedLoyaltyCampaignAsync(business);
+        entity.MidMilestonePercent = pct;
+        if (!string.IsNullOrWhiteSpace(req.Title) && req.Title.Trim().Length >= 3)
+            entity.Title = req.Title.Trim();
+        if (!string.IsNullOrWhiteSpace(req.Description))
+            entity.Description = req.Description.Trim();
+        entity.RewardTitle = $"Corte 5: {pct}% OFF · Corte 10: Corte Gratis";
+        entity.IsFeaturedPermanent = true;
+        entity.IsActive = true;
+        entity.AutoEnroll = true;
+        entity.Mode = CampaignModes.LoyaltyCard;
+        entity.MetricType = CampaignMetrics.Visits;
+        entity.TargetValue = 10;
+
+        await _db.SaveChangesAsync();
+        return Ok(await _campaigns.ToAdminDtoAsync(entity, CampaignService.Today(business)));
+    }
+
     [HttpPut("api/admin/campaigns/{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpsertCampaignRequest req)
     {
@@ -62,6 +90,27 @@ public class AdminCampaignsController : ControllerBase
 
         var entity = await _db.Campaigns.FirstOrDefaultAsync(c => c.Id == id && c.BusinessId == business.Id);
         if (entity is null) return NotFound(new { error = "Campaña no encontrada." });
+
+        if (entity.IsFeaturedPermanent)
+        {
+            var pct = Math.Clamp(req.MidMilestonePercent ?? entity.MidMilestonePercent, 1, 100);
+            if (!string.IsNullOrWhiteSpace(req.Title) && req.Title.Trim().Length >= 3)
+                entity.Title = req.Title.Trim();
+            if (!string.IsNullOrWhiteSpace(req.Description))
+                entity.Description = req.Description.Trim();
+            entity.MidMilestonePercent = pct;
+            entity.RewardTitle = $"Corte 5: {pct}% OFF · Corte 10: Corte Gratis";
+            entity.RewardDetails = string.IsNullOrWhiteSpace(req.RewardDetails)
+                ? entity.RewardDetails
+                : req.RewardDetails.Trim();
+            entity.IsActive = true;
+            entity.AutoEnroll = true;
+            entity.Mode = CampaignModes.LoyaltyCard;
+            entity.MetricType = CampaignMetrics.Visits;
+            entity.TargetValue = 10;
+            await _db.SaveChangesAsync();
+            return Ok(await _campaigns.ToAdminDtoAsync(entity, CampaignService.Today(business)));
+        }
 
         var error = Apply(entity, req);
         if (error is not null) return BadRequest(new { error });
@@ -78,6 +127,8 @@ public class AdminCampaignsController : ControllerBase
 
         var entity = await _db.Campaigns.FirstOrDefaultAsync(c => c.Id == id && c.BusinessId == business.Id);
         if (entity is null) return NotFound(new { error = "Campaña no encontrada." });
+        if (entity.IsFeaturedPermanent)
+            return BadRequest(new { error = "La campaña destacada de 10 cortes permanece siempre activa. Puedes ajustar su % de descuento en cualquier momento." });
 
         _db.Campaigns.Remove(entity);
         await _db.SaveChangesAsync();
@@ -140,7 +191,16 @@ public class AdminCampaignsController : ControllerBase
         });
 
         await _db.SaveChangesAsync();
-        return Ok(new { ok = true });
+
+        var mintedCount = 0;
+        if (campaign.Mode == CampaignModes.LoyaltyCard && amount > 0)
+        {
+            var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+            var minted = await _campaigns.EvaluateLoyaltyForCustomerAsync(business, customer.Id, null, ip);
+            mintedCount = minted.Count;
+        }
+
+        return Ok(new { ok = true, mintedCoupons = mintedCount });
     }
 
     [HttpPatch("api/admin/campaigns/{id:guid}/participants/{customerId:guid}/claim")]

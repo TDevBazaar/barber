@@ -9,11 +9,14 @@ public class Campaign
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 
-    public string Mode { get; set; } = CampaignModes.Ranking;       // ranking | mission
+    public string Mode { get; set; } = CampaignModes.Ranking;       // ranking | mission | loyalty_card
     public string MetricType { get; set; } = CampaignMetrics.Visits; // visits | spend | referrals
 
-    public decimal? TargetValue { get; set; } // meta para misiones
+    public decimal? TargetValue { get; set; } // meta para misiones / tarjeta 10 cortes
     public int TopCount { get; set; } = 3;    // puestos del podio para rankings
+
+    public bool IsFeaturedPermanent { get; set; } = false; // campaña destacada fija siempre activa arriba
+    public int MidMilestonePercent { get; set; } = 20;     // % del cupón regalo al corte #5 (editable por admin)
 
     public string RewardTitle { get; set; } = string.Empty;
     public string RewardDetails { get; set; } = string.Empty;
@@ -68,7 +71,8 @@ public static class CampaignModes
 {
     public const string Ranking = "ranking";
     public const string Mission = "mission";
-    public static readonly HashSet<string> All = new(StringComparer.OrdinalIgnoreCase) { Ranking, Mission };
+    public const string LoyaltyCard = "loyalty_card";
+    public static readonly HashSet<string> All = new(StringComparer.OrdinalIgnoreCase) { Ranking, Mission, LoyaltyCard };
 }
 
 public static class CampaignMetrics
