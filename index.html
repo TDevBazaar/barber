@@ -772,14 +772,6 @@
                   </div>
 
                   <div class="field field-full">
-                    <label for="clientReferralCode" class="field-label">
-                      Código de acompañante / referido <span class="optional-tag">(opcional)</span>
-                    </label>
-                    <input type="text" id="clientReferralCode" name="clientReferralCode" class="field-input mono"
-                      placeholder="Ej. 3N1K-A7K2 (si vienes invitado por un amigo)" maxlength="24" />
-                  </div>
-
-                  <div class="field field-full">
                     <label for="clientNotes" class="field-label">
                       Notas del corte <span class="optional-tag">(opcional)</span>
                     </label>
@@ -883,7 +875,7 @@
                   <dd id="summaryClientCell"></dd>
                 </div>
                 <div class="ticket-row ticket-row-interactive" id="summaryNotesRow">
-                  <dt>Notas / Ref.</dt>
+                  <dt>Notas</dt>
                   <dd id="summaryNotesCell"></dd>
                 </div>
               </dl>
@@ -1077,6 +1069,10 @@
       </form>
 
       <form id="customerRegisterForm" class="auth-form" hidden novalidate>
+        <div class="ref-applied-banner" id="custRegReferralAppliedBanner" hidden>
+          <span class="mono">🎟 INVITACIÓN APLICADA</span>
+          <p id="custRegReferralAppliedText">Crea tu cuenta nueva para activar tu cupón de bienvenida.</p>
+        </div>
         <div class="field">
           <label for="custRegName" class="field-label">Nombre completo</label>
           <input type="text" id="custRegName" class="field-input" placeholder="Ej. Carlos Mendoza" autocomplete="name" required />
@@ -1095,10 +1091,10 @@
         </div>
         <div class="field">
           <label for="custRegReferralCode" class="field-label">
-            Código de invitación / referido <span class="optional-tag">(opcional)</span>
+            Código de invitación / referido <span class="optional-tag">(solo clientes nuevos)</span>
           </label>
           <input type="text" id="custRegReferralCode" class="field-input mono" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
-          <span class="field-hint" id="custRegReferralHint">Si te invitaron, tú y tu amigo reciben automáticamente un cupón de descuento en su bolsa.</span>
+          <span class="field-hint" id="custRegReferralHint">Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú y tu amigo reciben automáticamente un cupón en su bolsa.</span>
         </div>
         <span class="field-error" id="custRegError" aria-live="polite"></span>
         <button type="submit" class="btn btn-primary btn-block" id="custRegSubmitBtn">Crear cuenta y participar</button>
@@ -1127,16 +1123,9 @@
         <button type="button" class="btn btn-ghost btn-sm" id="customerLogoutBtn">Cerrar sesión</button>
       </div>
 
-      <div class="referral-card">
-        <span class="referral-eyebrow mono">TU CÓDIGO DE ACOMPAÑANTE / REFERIDO</span>
-        <div class="referral-row">
-          <strong class="referral-code mono" id="profileReferralCode">—</strong>
-          <div class="referral-actions">
-            <button type="button" class="btn btn-light btn-sm" id="copyRefCodeBtn">Copiar</button>
-            <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-sm" id="shareRefWaBtn">WhatsApp</a>
-          </div>
-        </div>
-        <p class="referral-hint" id="profileReferralHint">Compártelo con un amigo para que lo ingrese al crear cuenta o reservar: ambos recibirán un cupón de descuento automático.</p>
+      <!-- Tarjeta destacada de 10 Cortes integrada directamente en el perfil -->
+      <div class="profile-section profile-loyalty-section" id="profileLoyaltySection" hidden>
+        <div id="profileLoyaltySlot"></div>
       </div>
 
       <div class="profile-section">
@@ -1144,11 +1133,27 @@
           <h4 class="profile-subheading mono">MI BOLSA DE CUPONES</h4>
           <span class="coupon-bag-badge mono" id="profileCouponsCount">0 disponibles</span>
         </div>
+        <div class="coupon-wallet-warning" role="note">
+          <span class="coupon-wallet-warning-icon" aria-hidden="true">⚠</span>
+          <span><strong>Límite de uso:</strong> solo se pueden usar hasta <strong>2 cupones por servicio</strong>.</span>
+        </div>
         <div class="coupon-wallet-list" id="profileCouponsList"></div>
       </div>
 
-      <div class="profile-section">
-        <h4 class="profile-subheading mono">MI PROGRESO EN CAMPAÑAS</h4>
+      <div class="referral-card">
+        <span class="referral-eyebrow mono">TU ENLACE Y CÓDIGO DE REFERIDO</span>
+        <div class="referral-row">
+          <strong class="referral-code mono" id="profileReferralCode">—</strong>
+          <div class="referral-actions">
+            <button type="button" class="btn btn-light btn-sm" id="copyRefCodeBtn">Copiar enlace</button>
+            <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light btn-sm" id="shareRefWaBtn">WhatsApp</a>
+          </div>
+        </div>
+        <p class="referral-hint" id="profileReferralHint">Compártelo con un amigo nuevo para que cree su cuenta con tu enlace: ambos reciben un cupón automático. Solo aplica para clientes nuevos sin cuenta ni citas previas.</p>
+      </div>
+
+      <div class="profile-section" id="profileCampaignsSection">
+        <h4 class="profile-subheading mono">OTRAS CAMPAÑAS ACTIVAS</h4>
         <div class="profile-list" id="profileCampaignsList"></div>
       </div>
 
@@ -1208,7 +1213,7 @@
       </div>
 
       <p class="coupon-qr-warning">
-        Este QR es único e irrepetible. Al ser escaneado por el administrador, el cupón se consumirá y se eliminará automáticamente de tu bolsa.
+        Este QR es único e irrepetible. Al ser escaneado por el administrador, el cupón se consumirá y se eliminará automáticamente de tu bolsa. <strong>Recuerda: solo se pueden usar hasta 2 cupones por servicio.</strong>
       </p>
 
       <button type="button" class="btn btn-primary btn-block" id="couponQrDoneBtn">Entendido</button>

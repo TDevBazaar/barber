@@ -190,6 +190,13 @@ public class CampaignService
             .Select(x => new { x.CustomerAccountId, x.Amount })
             .ToListAsync();
 
+        var referralGrants = c.MetricType == CampaignMetrics.Referrals
+            ? await _db.CouponReferralGrants.AsNoTracking()
+                .Where(g => g.BusinessId == c.BusinessId && g.Source == "register")
+                .Select(g => new { g.ReferrerCustomerId, g.ReferredCustomerId, g.CreatedAtUtc })
+                .ToListAsync()
+            : null;
+
         var rows = new List<(CustomerAccount Customer, decimal Score, DateTime TieBreaker)>();
         foreach (var cust in customers)
         {
@@ -197,7 +204,12 @@ public class CampaignService
             {
                 CampaignMetrics.Visits => completed.Count(b => b.CustomerAccountId == cust.Id),
                 CampaignMetrics.Spend => completed.Where(b => b.CustomerAccountId == cust.Id).Sum(b => b.TotalPrice),
-                CampaignMetrics.Referrals => completed.Count(b => b.ReferredByCustomerId == cust.Id && b.CustomerAccountId != cust.Id),
+                CampaignMetrics.Referrals => (referralGrants?.Count(g =>
+                {
+                    if (g.ReferrerCustomerId != cust.Id || g.ReferredCustomerId == cust.Id) return false;
+                    var grantDate = DateOnly.FromDateTime(g.CreatedAtUtc.AddHours(-5));
+                    return grantDate >= c.StartDate && grantDate <= c.EndDate;
+                }) ?? 0),
                 _ => 0,
             };
             score += bonuses.Where(x => x.CustomerAccountId == cust.Id).Sum(x => x.Amount);

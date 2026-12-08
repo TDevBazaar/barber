@@ -54,12 +54,25 @@ public class CustomerAuthController : ControllerBase
             return Conflict(new { error = "Ya existe una cuenta con ese correo. Inicia sesión." });
 
         var referralCode = string.IsNullOrWhiteSpace(req.ReferralCode) ? null : req.ReferralCode.Trim().ToUpperInvariant();
+        var fwd = Request.Headers["X-Forwarded-For"].FirstOrDefault();
+        var ip = !string.IsNullOrWhiteSpace(fwd) ? fwd.Split(',')[0].Trim() : (HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
+
         if (referralCode is not null)
         {
-            var refExists = await _db.CustomerAccounts.AsNoTracking()
-                .AnyAsync(c => c.BusinessId == business.Id && c.ReferralCode == referralCode && c.IsActive);
-            if (!refExists)
-                return BadRequest(new { error = "El código de referido ingresado no existe en este negocio." });
+            // Quienes ya tienen sesión/cuenta activa en este negocio no pueden referirse a nadie
+            if (this.GetCustomerIdFor(business.Id).HasValue)
+                return BadRequest(new { error = "Ya tienes una cuenta creada. Los códigos de referido solo aplican para clientes nuevos al registrarse." });
+
+            var (eligible, refError) = await _coupons.ValidateNewAccountReferralEligibilityAsync(
+                businessId: business.Id,
+                referralCode: referralCode,
+                emailRaw: email,
+                phoneRaw: phone,
+                displayName: name,
+                ipAddress: ip
+            );
+            if (!eligible)
+                return BadRequest(new { error = refError ?? "El código de referido no es válido para este registro." });
         }
 
         var customer = new CustomerAccount
@@ -75,12 +88,10 @@ public class CustomerAuthController : ControllerBase
         _db.CustomerAccounts.Add(customer);
         await _db.SaveChangesAsync();
 
-        // Si se registró con código de referido, emitir cupón automático al referido Y a quien lo invitó
+        // Si se registró como cliente nuevo con código de referido válido, emitir cupón automático a ambos
         CustomerCouponDto? welcomeCoupon = null;
         if (referralCode is not null)
         {
-            var fwd = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            var ip = !string.IsNullOrWhiteSpace(fwd) ? fwd.Split(',')[0].Trim() : (HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
             var (_, _, referredCoupon, _) = await _coupons.TryIssueReferralCouponsAsync(
                 business: business,
                 referralCode: referralCode,

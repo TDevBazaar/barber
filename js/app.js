@@ -59,8 +59,9 @@
     selectedTime: '',
     clientName: '',
     clientPhone: '',
-    clientReferralCode: '',
     clientNotes: '',
+    pendingReferralCode: '',
+    handledUrlRef: false,
 
     wizardStepKey: 'service',
     wizardAdvanceTimer: null,
@@ -163,7 +164,6 @@
     confirmBookingBtn: document.getElementById('confirmBookingBtn'),
     clientName: document.getElementById('clientName'),
     clientPhone: document.getElementById('clientPhone'),
-    clientReferralCode: document.getElementById('clientReferralCode'),
     clientNotes: document.getElementById('clientNotes'),
     clientNameError: document.getElementById('clientNameError'),
     clientPhoneError: document.getElementById('clientPhoneError'),
@@ -217,6 +217,8 @@
     custRegPassword: document.getElementById('custRegPassword'),
     custRegReferralCode: document.getElementById('custRegReferralCode'),
     custRegReferralHint: document.getElementById('custRegReferralHint'),
+    custRegReferralAppliedBanner: document.getElementById('custRegReferralAppliedBanner'),
+    custRegReferralAppliedText: document.getElementById('custRegReferralAppliedText'),
     custRegError: document.getElementById('custRegError'),
     custRegSubmitBtn: document.getElementById('custRegSubmitBtn'),
 
@@ -225,12 +227,15 @@
     profileModalTitle: document.getElementById('profileModalTitle'),
     profileContactLine: document.getElementById('profileContactLine'),
     customerLogoutBtn: document.getElementById('customerLogoutBtn'),
+    profileLoyaltySection: document.getElementById('profileLoyaltySection'),
+    profileLoyaltySlot: document.getElementById('profileLoyaltySlot'),
     profileReferralCode: document.getElementById('profileReferralCode'),
     profileReferralHint: document.getElementById('profileReferralHint'),
     copyRefCodeBtn: document.getElementById('copyRefCodeBtn'),
     shareRefWaBtn: document.getElementById('shareRefWaBtn'),
     profileCouponsCount: document.getElementById('profileCouponsCount'),
     profileCouponsList: document.getElementById('profileCouponsList'),
+    profileCampaignsSection: document.getElementById('profileCampaignsSection'),
     profileCampaignsList: document.getElementById('profileCampaignsList'),
     profileBookingsList: document.getElementById('profileBookingsList'),
 
@@ -294,7 +299,10 @@
     if (!modalEl) return;
     modalEl.classList.remove('is-open');
     modalEl.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
+    const anyStillOpen = Boolean(document.querySelector('.modal-backdrop.is-open'));
+    if (!anyStillOpen) {
+      document.body.style.overflow = '';
+    }
   }
 
   function showBookingAlert(message) {
@@ -956,9 +964,21 @@
     if (el.custRegReferralHint) {
       const promo = state.couponPromo;
       if (promo && promo.referralCouponsEnabled) {
-        el.custRegReferralHint.textContent = `Si te invitaron, tú recibes ${promo.referredDiscountPercent}% OFF y tu amigo ${promo.referrerDiscountPercent}% OFF automáticamente en su bolsa.`;
+        el.custRegReferralHint.textContent = `Exclusivo al crear tu cuenta nueva (sin cuenta ni citas previas): tú recibes ${promo.referredDiscountPercent}% OFF y tu amigo ${promo.referrerDiscountPercent}% OFF automáticamente en su bolsa.`;
       } else {
-        el.custRegReferralHint.textContent = 'Ingresa el código de tu amigo si vienes referido.';
+        el.custRegReferralHint.textContent = 'Exclusivo para clientes nuevos al crear su cuenta (sin cuenta ni citas previas).';
+      }
+    }
+
+    if (el.custRegReferralAppliedBanner) {
+      const showRefBanner = Boolean(!loggedIn && state.pendingReferralCode);
+      el.custRegReferralAppliedBanner.hidden = !showRefBanner;
+      if (showRefBanner && el.custRegReferralAppliedText) {
+        const promo = state.couponPromo;
+        const pctCopy = promo && promo.referralCouponsEnabled
+          ? `y recibe ${promo.referredDiscountPercent}% OFF automático en tu bolsa`
+          : 'para activar tu invitación';
+        el.custRegReferralAppliedText.textContent = `Código ${state.pendingReferralCode} aplicado. Crea tu cuenta nueva ${pctCopy}.`;
       }
     }
 
@@ -974,6 +994,124 @@
     }
   }
 
+  function buildReferralShareUrl(code) {
+    return `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(code)}`;
+  }
+
+  function clearUrlReferralParam() {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('ref')) {
+        url.searchParams.delete('ref');
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+    } catch {}
+  }
+
+  function renderProfileLoyaltyCard(c) {
+    const bizName = (state.business && state.business.name) || '3N1K BARBER';
+    const midPct = Math.max(1, Math.min(100, Number(c.midMilestonePercent) || 20));
+    const me = c.me || null;
+    const totalScore = me ? Math.max(0, Math.floor(Number(me.score) || 0)) : 0;
+    const stamps = me
+      ? (typeof me.currentCardStamps === 'number'
+          ? me.currentCardStamps
+          : (totalScore === 0 ? 0 : (totalScore % 10 === 0 ? 10 : totalScore % 10)))
+      : 0;
+    const cycle = me && me.currentCycle ? me.currentCycle : 1;
+    const midUnlocked = stamps >= 5;
+    const finalUnlocked = stamps >= 10;
+    const midCouponId = me && me.midRewardCouponId ? me.midRewardCouponId : null;
+    const finalCouponId = me && me.finalRewardCouponId ? me.finalRewardCouponId : null;
+
+    const checkSvg = `
+      <svg class="loyalty-check-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 12.8L9.6 17.4L19 7.6" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    `;
+
+    const dotsHtml = Array.from({ length: 10 }, (_, idx) => {
+      const step = idx + 1;
+      const isStamped = step <= stamps;
+      const isMid = step === 5;
+      const isFinal = step === 10;
+      const classes = ['loyalty-stamp', isStamped ? 'is-stamped' : 'is-pending'];
+      if (isMid) classes.push('is-milestone-mid');
+      if (isFinal) classes.push('is-milestone-final');
+
+      let caption = '';
+      if (isMid) caption = `<span class="loyalty-stamp-tag mono">${midPct}%</span>`;
+      else if (isFinal) caption = `<span class="loyalty-stamp-tag mono">GRATIS</span>`;
+
+      const ariaText = isStamped
+        ? `Corte ${step} completado`
+        : (isMid ? `Corte 5: cupón ${midPct}% OFF` : (isFinal ? 'Corte 10: corte gratis' : `Corte ${step} pendiente`));
+
+      return `
+        <div class="${classes.join(' ')}" role="listitem" aria-label="${ariaText}">
+          <div class="loyalty-dot">
+            ${isStamped ? checkSvg : `<span class="loyalty-dot-num mono">${step}</span>`}
+          </div>
+          ${caption}
+        </div>
+      `;
+    }).join('');
+
+    const counterLabel = stamps === 10
+      ? '10 / 10 · ¡COMPLETA!'
+      : `${stamps} / 10 SELLOS${cycle > 1 ? ` · C${cycle}` : ''}`;
+
+    const midActionHtml = midCouponId
+      ? `<button type="button" class="btn btn-light btn-sm loyalty-qr-btn" data-open-coupon-qr="${escapeHtml(midCouponId)}">Ver QR ${midPct}% →</button>`
+      : (midUnlocked
+          ? `<span class="loyalty-milestone-status is-done">Desbloqueado ✓</span>`
+          : `<span class="loyalty-milestone-status">Faltan <strong>${5 - stamps}</strong></span>`);
+
+    const finalActionHtml = finalCouponId
+      ? `<button type="button" class="btn btn-light btn-sm loyalty-qr-btn" data-open-coupon-qr="${escapeHtml(finalCouponId)}">Ver QR Gratis →</button>`
+      : (finalUnlocked
+          ? `<span class="loyalty-milestone-status is-done">Desbloqueado ✓</span>`
+          : `<span class="loyalty-milestone-status">Faltan <strong>${10 - stamps}</strong></span>`);
+
+    return `
+      <div class="loyalty-stamp-card loyalty-stamp-card--profile" aria-label="${escapeHtml(c.title)}">
+        <div class="loyalty-card-glow" aria-hidden="true"></div>
+        <div class="loyalty-card-head">
+          <div>
+            <span class="loyalty-brand-eyebrow mono">${escapeHtml(bizName.toUpperCase())} · ★ TARJETA 10 CORTES</span>
+            <h4 class="loyalty-card-title">Tu tarjeta de puntos</h4>
+          </div>
+          <span class="loyalty-counter-pill mono ${stamps >= 5 ? 'is-unlocked' : ''}">${escapeHtml(counterLabel)}</span>
+        </div>
+
+        <div class="loyalty-stamps-grid" role="list" aria-label="Progreso de 10 cortes">
+          ${dotsHtml}
+        </div>
+
+        <div class="profile-loyalty-milestones">
+          <div class="profile-loyalty-pill ${midUnlocked ? 'is-unlocked' : ''}">
+            <div class="profile-loyalty-pill-top">
+              <span class="mono">CORTE 5</span>
+              <strong>${midPct}% OFF</strong>
+            </div>
+            ${midActionHtml}
+          </div>
+          <div class="profile-loyalty-pill ${finalUnlocked ? 'is-unlocked' : ''}">
+            <div class="profile-loyalty-pill-top">
+              <span class="mono">CORTE 10</span>
+              <strong>1 Corte Gratis</strong>
+            </div>
+            ${finalActionHtml}
+          </div>
+        </div>
+
+        <div class="loyalty-card-punchline">
+          <span class="mono">1 SELLO POR CITA COMPLETADA · INFRACCIONES DESCUENTAN -1 PUNTO</span>
+        </div>
+      </div>
+    `;
+  }
+
   function renderProfileModal() {
     if (!state.customer) return;
     const currency = (state.business && state.business.currency) || 'CUP';
@@ -983,21 +1121,33 @@
     el.profileContactLine.textContent = `${state.customer.email} · ${state.customer.phone}`;
     el.profileReferralCode.textContent = state.customer.referralCode;
 
-    const shareUrl = `${window.location.origin}${window.location.pathname}?ref=${encodeURIComponent(state.customer.referralCode)}`;
+    const shareUrl = buildReferralShareUrl(state.customer.referralCode);
     const promo = state.couponPromo;
     const promoPhrase = promo && promo.referralCouponsEnabled
       ? `¡Ambos ganamos un cupón automático de descuento (${promo.referredDiscountPercent}% OFF para ti)!`
       : '';
-    const shareText = `Te invito a ${bizName}. ${promoPhrase} Usa mi código ${state.customer.referralCode} al registrarte o reservar aquí: ${shareUrl}`.replace(/\s+/g, ' ').trim();
+    const shareText = `Te invito a ${bizName}. ${promoPhrase} Crea tu cuenta nueva con mi enlace (${state.customer.referralCode}) aquí: ${shareUrl}`.replace(/\s+/g, ' ').trim();
     el.shareRefWaBtn.href = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
     if (el.profileReferralHint) {
       el.profileReferralHint.textContent = promo && promo.referralCouponsEnabled
-        ? `Comparte tu código: cuando tu amigo se registre o reserve contigo, él recibe ${promo.referredDiscountPercent}% OFF y tú ${promo.referrerDiscountPercent}% OFF automáticamente.`
-        : 'Compártelo con un amigo para que lo ingrese al crear cuenta o reservar.';
+        ? `Comparte tu enlace con un amigo nuevo: cuando cree su cuenta con tu invitación, él recibe ${promo.referredDiscountPercent}% OFF y tú ${promo.referrerDiscountPercent}% OFF automáticamente (no aplica para clientes que ya tienen cuenta o visitas previas).`
+        : 'Compártelo con un amigo nuevo para que cree su cuenta con tu enlace (solo clientes nuevos).';
     }
 
-    // Bolsa de cupones del cliente (solo activos son canjeables; al escanear QR desaparecen de los activos)
+    // 1. Tarjeta destacada de 10 Cortes en diseño visual propio (nunca como campaña plana)
+    const loyaltyCampaign = (state.campaigns || []).find((c) => c.mode === 'loyalty_card' || c.isFeaturedPermanent);
+    if (el.profileLoyaltySection && el.profileLoyaltySlot) {
+      if (loyaltyCampaign) {
+        el.profileLoyaltySection.hidden = false;
+        el.profileLoyaltySlot.innerHTML = renderProfileLoyaltyCard(loyaltyCampaign);
+      } else {
+        el.profileLoyaltySection.hidden = true;
+        el.profileLoyaltySlot.innerHTML = '';
+      }
+    }
+
+    // 2. Bolsa de cupones del cliente (solo activos son canjeables; al escanear QR desaparecen de los activos)
     const activeCoupons = (state.customerCoupons || []).filter((c) => c.status === 'active');
     if (el.profileCouponsCount) {
       el.profileCouponsCount.textContent = `${activeCoupons.length} ${activeCoupons.length === 1 ? 'disponible' : 'disponibles'}`;
@@ -1006,7 +1156,7 @@
       if (activeCoupons.length === 0) {
         el.profileCouponsList.innerHTML = `
           <div class="profile-item">
-            <span>Tu bolsa de cupones está vacía por ahora. Invita a un amigo con tu código de referido para ganar cupones automáticos.</span>
+            <span>Tu bolsa de cupones está vacía por ahora. Invita a un amigo nuevo con tu enlace de referido o completa tus cortes para ganar cupones automáticos.</span>
           </div>
         `;
       } else {
@@ -1032,20 +1182,17 @@
       }
     }
 
-    // Progreso en campañas
-    if (state.campaigns.length === 0) {
-      el.profileCampaignsList.innerHTML = '<div class="profile-item"><span>No hay campañas activas en este momento.</span></div>';
-    } else {
-      el.profileCampaignsList.innerHTML = state.campaigns.map((c) => {
+    // 3. Otras campañas activas (excluyendo la Tarjeta de 10 Cortes que ya tiene su diseño destacado arriba)
+    const otherCampaigns = (state.campaigns || []).filter((c) => !(c.mode === 'loyalty_card' || c.isFeaturedPermanent));
+    if (el.profileCampaignsSection) {
+      el.profileCampaignsSection.hidden = otherCampaigns.length === 0;
+    }
+    if (el.profileCampaignsList) {
+      el.profileCampaignsList.innerHTML = otherCampaigns.map((c) => {
         const me = c.me;
-        const isLoyalty = c.mode === 'loyalty_card' || c.isFeaturedPermanent;
         const scoreStr = API.formatMetricScore(me ? me.score : 0, c.metricType, currency);
         let right = 'No inscrito';
-        if (isLoyalty && me) {
-          const stamps = Number(me.currentCardStamps) || 0;
-          const cycle = Number(me.currentCycle) || 1;
-          right = `${stamps}/10 sellos${cycle > 1 ? ` · C${cycle}` : ''}`;
-        } else if (me && me.isEnrolled) {
+        if (me && me.isEnrolled) {
           if (me.rewardClaimed) right = 'Premio entregado ✓';
           else if (me.goalReached) right = c.mode === 'ranking' ? `Top #${me.rank} · ¡Ganando!` : '¡Meta cumplida!';
           else right = c.mode === 'ranking' && me.rank ? `#${me.rank} · ${scoreStr}` : scoreStr;
@@ -1062,7 +1209,7 @@
       }).join('');
     }
 
-    // Mis citas recientes
+    // 4. Mis citas recientes
     if (state.customerBookings.length === 0) {
       el.profileBookingsList.innerHTML = '<div class="profile-item"><span>Aún no tienes citas registradas con tu cuenta.</span></div>';
     } else {
@@ -2061,16 +2208,12 @@
       }
     }
 
-    // Notas y código de referido (opcional)
+    // Notas (opcional)
     if (el.summaryNotesCell) {
-      const parts = [];
-      if (state.clientReferralCode) parts.push(`Ref: ${state.clientReferralCode}`);
-      if (state.clientNotes.trim()) {
-        const trimmed = state.clientNotes.trim();
-        parts.push(trimmed.length > 26 ? `${trimmed.slice(0, 26)}…` : trimmed);
-      }
-      el.summaryNotesCell.innerHTML = parts.length > 0
-        ? `<div class="ticket-value-group"><span class="ticket-value-sub">${escapeHtml(parts.join(' · '))}</span><button type="button" class="ticket-edit-btn" data-quick-edit="notes">Editar</button></div>`
+      const trimmed = state.clientNotes.trim();
+      const shortNote = trimmed.length > 34 ? `${trimmed.slice(0, 34)}…` : trimmed;
+      el.summaryNotesCell.innerHTML = shortNote
+        ? `<div class="ticket-value-group"><span class="ticket-value-sub">${escapeHtml(shortNote)}</span><button type="button" class="ticket-edit-btn" data-quick-edit="notes">Editar</button></div>`
         : '<button type="button" class="ticket-add-btn ticket-add-btn-subtle" data-quick-edit="notes">+ Añadir</button>';
     }
 
@@ -2373,10 +2516,6 @@
             <span class="field-error" id="quickClientPhoneError" aria-live="polite"></span>
           </div>
           <div class="field">
-            <label for="quickClientRef" class="field-label">Código de acompañante / referido <span class="optional-tag">(opcional)</span></label>
-            <input type="text" id="quickClientRef" class="field-input mono" value="${escapeHtml(state.clientReferralCode)}" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
-          </div>
-          <div class="field">
             <label for="quickClientNotes" class="field-label">Notas del corte <span class="optional-tag">(opcional)</span></label>
             <textarea id="quickClientNotes" class="field-input field-textarea" rows="2" placeholder="Ej. Degradado medio...">${escapeHtml(state.clientNotes)}</textarea>
           </div>
@@ -2391,15 +2530,11 @@
 
     if (field === 'notes') {
       el.quickEditEyebrow.textContent = 'RESUMEN · OPCIONAL';
-      el.quickEditTitle.textContent = 'Notas y código de referido';
-      el.quickEditDesc.textContent = 'Añade preferencias para tu corte o un código de acompañante si vienes invitado.';
+      el.quickEditTitle.textContent = 'Notas del corte';
+      el.quickEditDesc.textContent = 'Añade preferencias o indicaciones especiales para tu cita.';
 
       el.quickEditBody.innerHTML = `
         <form id="quickNotesForm" class="quick-edit-form" novalidate>
-          <div class="field">
-            <label for="quickOnlyRef" class="field-label">Código de acompañante / referido <span class="optional-tag">(opcional)</span></label>
-            <input type="text" id="quickOnlyRef" class="field-input mono" value="${escapeHtml(state.clientReferralCode)}" placeholder="Ej. 3N1K-A7K2" maxlength="24" />
-          </div>
           <div class="field">
             <label for="quickOnlyNotes" class="field-label">Notas del corte <span class="optional-tag">(opcional)</span></label>
             <textarea id="quickOnlyNotes" class="field-input field-textarea" rows="3" placeholder="Ej. Degradado medio, dejar un poco de volumen arriba...">${escapeHtml(state.clientNotes)}</textarea>
@@ -2448,17 +2583,25 @@
     if (state.customer) {
       renderProfileModal();
       openModalEl(el.customerProfileModal);
-      // Refrescar bolsa de cupones en segundo plano por si el admin acaba de escanear uno
+      // Refrescar sellos de tarjeta 10 cortes, campañas, citas y bolsa de cupones en segundo plano
       if (state.customerToken) {
         try {
-          const res = await API.getCustomerCoupons(state.customerToken);
-          state.customerCoupons = res.coupons || [];
+          const me = await API.customerMe(state.customerToken);
+          state.customer = me.customer;
+          state.customerBookings = me.bookings || [];
+          state.customerCoupons = me.coupons || [];
+          if (me.campaigns) state.campaigns = me.campaigns;
           updateCustomerUi();
+          renderCampaignsSection();
           renderProfileModal();
         } catch {}
       }
       return;
     }
+    if (state.pendingReferralCode && el.custRegReferralCode && !el.custRegReferralCode.value.trim()) {
+      el.custRegReferralCode.value = state.pendingReferralCode;
+    }
+    updateCustomerUi();
     setAuthTab(defaultTab);
     el.custLoginError.textContent = '';
     el.custRegError.textContent = '';
@@ -2476,6 +2619,9 @@
   async function completeAuthSuccess(authRes) {
     state.customerToken = authRes.token;
     state.customer = authRes.customer;
+    state.pendingReferralCode = '';
+    if (el.custRegReferralCode) el.custRegReferralCode.value = '';
+    clearUrlReferralParam();
     localStorage.setItem(CUSTOMER_TOKEN_KEY, authRes.token);
     closeModalEl(el.customerAuthModal);
     applyCustomerAutofill();
@@ -2535,6 +2681,8 @@
         password: el.custRegPassword.value,
         referralCode: refVal,
       });
+      state.pendingReferralCode = '';
+      clearUrlReferralParam();
       await completeAuthSuccess(res);
       if (res.welcomeCoupon) {
         showSiteToast(`🎟 ¡Bienvenido! Recibiste un cupón de ${Number(res.welcomeCoupon.discountValue)}% OFF en tu bolsa.`);
@@ -2569,9 +2717,9 @@
 
   el.copyRefCodeBtn.addEventListener('click', async () => {
     if (!state.customer) return;
-    await copyText(state.customer.referralCode);
-    el.copyRefCodeBtn.textContent = '¡Copiado!';
-    setTimeout(() => { el.copyRefCodeBtn.textContent = 'Copiar'; }, 2000);
+    await copyText(buildReferralShareUrl(state.customer.referralCode));
+    el.copyRefCodeBtn.textContent = '¡Enlace copiado!';
+    setTimeout(() => { el.copyRefCodeBtn.textContent = 'Copiar enlace'; }, 2000);
   });
 
   /* =========================================================================
@@ -2667,9 +2815,9 @@
 
     const copyMyRef = event.target.closest('[data-copy-my-ref]');
     if (copyMyRef && state.customer) {
-      await copyText(state.customer.referralCode);
+      await copyText(buildReferralShareUrl(state.customer.referralCode));
       const prev = copyMyRef.textContent;
-      copyMyRef.textContent = `Copiado: ${state.customer.referralCode}`;
+      copyMyRef.textContent = '¡Enlace copiado!';
       setTimeout(() => { copyMyRef.textContent = prev; }, 2200);
       return;
     }
@@ -2831,7 +2979,6 @@
     if (form.id === 'quickClientForm') {
       const nameEl = document.getElementById('quickClientName');
       const phoneEl = document.getElementById('quickClientPhone');
-      const refEl = document.getElementById('quickClientRef');
       const notesEl = document.getElementById('quickClientNotes');
       const nameErr = document.getElementById('quickClientNameError');
       const phoneErr = document.getElementById('quickClientPhoneError');
@@ -2861,12 +3008,10 @@
 
       state.clientName = nameVal;
       state.clientPhone = phoneVal;
-      state.clientReferralCode = (refEl?.value || '').trim().toUpperCase();
       state.clientNotes = notesEl?.value || '';
 
       el.clientName.value = state.clientName;
       el.clientPhone.value = state.clientPhone;
-      el.clientReferralCode.value = state.clientReferralCode;
       el.clientNotes.value = state.clientNotes;
       el.clientName.classList.remove('has-error');
       el.clientPhone.classList.remove('has-error');
@@ -2878,11 +3023,8 @@
     }
 
     if (form.id === 'quickNotesForm') {
-      const refEl = document.getElementById('quickOnlyRef');
       const notesEl = document.getElementById('quickOnlyNotes');
-      state.clientReferralCode = (refEl?.value || '').trim().toUpperCase();
       state.clientNotes = notesEl?.value || '';
-      el.clientReferralCode.value = state.clientReferralCode;
       el.clientNotes.value = state.clientNotes;
       closeQuickEditAndSync('notes');
     }
@@ -2947,10 +3089,6 @@
     showBookingAlert('');
     renderSummary();
     renderWizardUi();
-  });
-  el.clientReferralCode.addEventListener('input', (e) => {
-    state.clientReferralCode = e.target.value.trim().toUpperCase();
-    renderSummary();
   });
   el.clientNotes.addEventListener('input', (e) => {
     state.clientNotes = e.target.value;
@@ -3027,7 +3165,6 @@
         clientName: state.clientName.trim(),
         clientPhone: state.clientPhone.trim(),
         notes: state.clientNotes.trim() || null,
-        referralCode: state.clientReferralCode || null,
       }, state.customerToken || null);
 
       const booking = res.booking;
@@ -3040,11 +3177,7 @@
       document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
       // Mostrar notificación toast + popup modal de éxito garantizado
-      showSiteToast(
-        res.earnedCoupon
-          ? `✓ ¡Cita reservada (#${booking.code})! Además ganaste un cupón de ${Number(res.earnedCoupon.discountValue)}% OFF.`
-          : `✓ ¡Cita reservada con éxito! Código #${booking.code}`
-      );
+      showSiteToast(`✓ ¡Cita reservada con éxito! Código #${booking.code}`);
       openConfirmationModal(booking);
 
       state.selectedTime = '';
@@ -3280,17 +3413,38 @@
 
   if (el.footerYear) el.footerYear.textContent = String(today.getFullYear());
 
-  // Autocompletar código de referido si llegó por enlace ?ref=...
+  // Capturar código de referido de enlace ?ref=... (SOLO para crear cuenta nueva, nunca en reservas ni cuentas ya creadas)
   const urlRef = new URLSearchParams(window.location.search).get('ref');
   if (urlRef) {
     const cleanRef = urlRef.trim().toUpperCase();
-    if (el.clientReferralCode) {
-      state.clientReferralCode = cleanRef;
-      el.clientReferralCode.value = cleanRef;
+    if (cleanRef) {
+      state.pendingReferralCode = cleanRef;
+      if (el.custRegReferralCode) {
+        el.custRegReferralCode.value = cleanRef;
+      }
     }
+  }
+
+  function processIncomingReferralInvite() {
+    if (state.handledUrlRef || !state.pendingReferralCode) return;
+    state.handledUrlRef = true;
+
+    if (state.customer) {
+      // Quienes ya tienen cuenta creada NO pueden usar un enlace de referido
+      state.pendingReferralCode = '';
+      if (el.custRegReferralCode) el.custRegReferralCode.value = '';
+      clearUrlReferralParam();
+      updateCustomerUi();
+      showSiteToast('Ya tienes cuenta creada. Los enlaces de referido solo aplican al crear una cuenta nueva.');
+      return;
+    }
+
+    // Visitante sin cuenta: abrir directamente el modal de Crear Cuenta con el código aplicado
     if (el.custRegReferralCode) {
-      el.custRegReferralCode.value = cleanRef;
+      el.custRegReferralCode.value = state.pendingReferralCode;
     }
+    updateCustomerUi();
+    openAuthOrProfile('register');
   }
 
   loadSavedPushMeta();
@@ -3300,9 +3454,12 @@
   renderActiveBookingState();
   renderSummary();
   renderWizardUi();
-  loadBootstrap(false).then(() => {
+  loadBootstrap(false).then(async () => {
     renderActiveBookingState();
     verifySavedActiveBookingWithApi();
-    if (state.customerToken) syncCustomerSession();
+    if (state.customerToken) {
+      await syncCustomerSession();
+    }
+    processIncomingReferralInvite();
   });
 })();

@@ -52,25 +52,8 @@ public class BookingService
         if (string.IsNullOrWhiteSpace(cleanName) || cleanPhone.Count(char.IsDigit) < 6)
             return (false, 400, "VALIDATION", "Ingresa un nombre y teléfono de contacto válidos.", null);
 
+        // Los códigos de referido solo se procesan al crear cuenta nueva, no en reservas.
         Guid? referredById = null;
-        if (!string.IsNullOrWhiteSpace(referralCode))
-        {
-            var normalizedRef = referralCode.Trim().ToUpperInvariant();
-            var referrer = await _db.CustomerAccounts
-                .AsNoTracking()
-                .FirstOrDefaultAsync(c => c.BusinessId == business.Id && c.ReferralCode == normalizedRef && c.IsActive);
-
-            if (referrer is null)
-                return (false, 400, "INVALID_REFERRAL", "El código de acompañante/referido no existe en este negocio.", null);
-
-            var clientDigits = new string(cleanPhone.Where(char.IsDigit).ToArray());
-            var refDigits = new string((referrer.Phone ?? string.Empty).Where(char.IsDigit).ToArray());
-            if ((linkedCustomer is not null && referrer.Id == linkedCustomer.Id) ||
-                (!string.IsNullOrEmpty(clientDigits) && clientDigits == refDigits))
-                return (false, 400, "SELF_REFERRAL", "No puedes usar tu propio código de referido.", null);
-
-            referredById = referrer.Id;
-        }
 
         var service = await _db.Services
             .FirstOrDefaultAsync(s => s.Id == serviceId && s.BusinessId == business.Id && (isAdmin || s.IsActive));

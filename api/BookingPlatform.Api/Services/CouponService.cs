@@ -92,8 +92,158 @@ public class CouponService
     }
 
     /// <summary>
-    /// Emite automáticamente un cupón para quien invitó y otro para el invitado (si tiene cuenta),
-    /// evitando duplicados por cuenta o número de teléfono y alertando sobre actividad sospechosa.
+    /// Valida antes de crear una cuenta nueva que el código de referido sea elegible:
+    /// - Solo aplica a clientes verdaderamente nuevos (sin cuenta existente con ese teléfono ni citas previas).
+    /// - Bloquea auto-referidos y teléfonos ya premiados, registrando alerta sospechosa en auditoría.
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> ValidateNewAccountReferralEligibilityAsync(
+        Guid businessId,
+        string referralCode,
+        string emailRaw,
+        string phoneRaw,
+        string displayName,
+        string ipAddress)
+    {
+        var normalizedCode = (referralCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedCode))
+            return (true, null);
+
+        var referrer = await _db.CustomerAccounts
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.BusinessId == businessId && c.ReferralCode == normalizedCode && c.IsActive);
+
+        if (referrer is null)
+            return (false, "El código de referido ingresado no existe en este negocio.");
+
+        var email = (emailRaw ?? string.Empty).Trim().ToLowerInvariant();
+        var phoneDigits = NormalizePhoneDigits(phoneRaw);
+        var referrerDigits = NormalizePhoneDigits(referrer.Phone);
+
+        // 1. Auto-referido (mismo correo o mismo teléfono que el invitador)
+        var isSelf =
+            string.Equals(email, referrer.Email, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrEmpty(phoneDigits) && !string.IsNullOrEmpty(referrerDigits) && phoneDigits == referrerDigits);
+        if (isSelf)
+        {
+            AddMovement(
+                businessId: businessId,
+                couponId: null,
+                couponCode: normalizedCode,
+                customerId: referrer.Id,
+                customerName: displayName,
+                movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                discountValue: null,
+                actorType: "customer",
+                actorUserId: referrer.Id,
+                actorName: displayName,
+                details: $"Intento de auto-referido bloqueado al registrar cuenta con código {normalizedCode}.",
+                ipAddress: ipAddress,
+                isSuspicious: true,
+                severity: "warning",
+                anomalyReason: "Intento de auto-referido detectado al crear cuenta."
+            );
+            await _db.SaveChangesAsync();
+            return (false, "No puedes usar tu propio código de referido.");
+        }
+
+        if (!string.IsNullOrEmpty(phoneDigits))
+        {
+            // 2. El teléfono ya pertenece a una cuenta existente (quienes ya tienen cuenta no pueden ser referidos)
+            var existingAccountPhones = await _db.CustomerAccounts
+                .AsNoTracking()
+                .Where(c => c.BusinessId == businessId)
+                .Select(c => new { c.Id, c.FullName, c.Phone })
+                .ToListAsync();
+
+            var phoneOwner = existingAccountPhones.FirstOrDefault(c => NormalizePhoneDigits(c.Phone) == phoneDigits);
+            if (phoneOwner is not null)
+            {
+                AddMovement(
+                    businessId: businessId,
+                    couponId: null,
+                    couponCode: normalizedCode,
+                    customerId: phoneOwner.Id,
+                    customerName: displayName,
+                    movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                    discountValue: null,
+                    actorType: "customer",
+                    actorUserId: phoneOwner.Id,
+                    actorName: displayName,
+                    details: $"Registro con código {normalizedCode} bloqueado: el teléfono ya pertenece a la cuenta existente de {phoneOwner.FullName}.",
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "warning",
+                    anomalyReason: "Intento de usar código de referido con un teléfono que ya tiene cuenta creada."
+                );
+                await _db.SaveChangesAsync();
+                return (false, "Este teléfono ya pertenece a una cuenta existente. Quienes ya tienen cuenta no pueden usar un código de referido.");
+            }
+
+            // 3. El teléfono ya tiene citas previas en la barbería (cliente existente, no nuevo)
+            var existingBookingPhones = await _db.Bookings
+                .AsNoTracking()
+                .Where(b => b.BusinessId == businessId && b.Status != BookingStatuses.Cancelled)
+                .Select(b => b.ClientPhone)
+                .ToListAsync();
+
+            var alreadyVisited = existingBookingPhones.Any(p => NormalizePhoneDigits(p) == phoneDigits);
+            if (alreadyVisited)
+            {
+                AddMovement(
+                    businessId: businessId,
+                    couponId: null,
+                    couponCode: normalizedCode,
+                    customerId: null,
+                    customerName: displayName,
+                    movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                    discountValue: null,
+                    actorType: "customer",
+                    actorUserId: null,
+                    actorName: displayName,
+                    details: $"Registro con código {normalizedCode} bloqueado: el teléfono ya tiene citas registradas en la barbería.",
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "warning",
+                    anomalyReason: "Intento de usar código de referido con un teléfono que ya había visitado la barbería."
+                );
+                await _db.SaveChangesAsync();
+                return (false, "Este teléfono ya tiene citas registradas en la barbería. El código de referido es solo para clientes nuevos (borra el código si solo deseas crear tu cuenta).");
+            }
+
+            // 4. Teléfono ya premiado anteriormente por referido
+            var phoneAlreadyGranted = await _db.CouponReferralGrants
+                .AsNoTracking()
+                .AnyAsync(g => g.BusinessId == businessId && g.ReferredPhoneDigits == phoneDigits);
+            if (phoneAlreadyGranted)
+            {
+                AddMovement(
+                    businessId: businessId,
+                    couponId: null,
+                    couponCode: normalizedCode,
+                    customerId: null,
+                    customerName: displayName,
+                    movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                    discountValue: null,
+                    actorType: "customer",
+                    actorUserId: null,
+                    actorName: displayName,
+                    details: $"Registro con código {normalizedCode} bloqueado: el teléfono ya recibió un cupón de referido anteriormente.",
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "warning",
+                    anomalyReason: "Intento repetido de reclamar cupón de referido con un teléfono ya premiado."
+                );
+                await _db.SaveChangesAsync();
+                return (false, "Este teléfono ya recibió un cupón de referido anteriormente (borra el código si solo deseas crear tu cuenta).");
+            }
+        }
+
+        return (true, null);
+    }
+
+    /// <summary>
+    /// Emite automáticamente un cupón para quien invitó y otro para el invitado al crear una cuenta NUEVA,
+    /// bloqueando cuentas existentes, visitas previas, referidos circulares y duplicados por cuenta o teléfono.
     /// </summary>
     public async Task<(bool Issued, CustomerCouponDto? ReferrerCoupon, CustomerCouponDto? ReferredCoupon, string? Note)>
         TryIssueReferralCouponsAsync(
@@ -108,6 +258,14 @@ public class CouponService
     {
         if (string.IsNullOrWhiteSpace(referralCode))
             return (false, null, null, null);
+
+        // Regla estricta: los cupones de referido SOLO se otorgan al crear una cuenta nueva (nunca al reservar cita)
+        if (!string.Equals(source, "register", StringComparison.OrdinalIgnoreCase) || referredCustomer is null)
+            return (false, null, null, "Los códigos de referido solo aplican al crear una cuenta nueva.");
+
+        // Defensa en profundidad: una cuenta ya creada anteriormente nunca puede reclamar un referido
+        if (referredCustomer.CreatedAtUtc < DateTime.UtcNow.AddMinutes(-10))
+            return (false, null, null, "Quienes ya tienen cuenta creada no pueden usar un código de referido.");
 
         var settings = await GetOrCreateSettingsAsync(business.Id);
         if (!settings.ReferralCouponsEnabled)
@@ -125,9 +283,9 @@ public class CouponService
 
         // 1. Bloquear auto-referido (mismo ID, mismo teléfono o mismo correo)
         var isSelf =
-            (referredCustomer is not null && referredCustomer.Id == referrer.Id) ||
+            referredCustomer.Id == referrer.Id ||
             (!string.IsNullOrEmpty(referredDigits) && !string.IsNullOrEmpty(referrerDigits) && referredDigits == referrerDigits) ||
-            (referredCustomer is not null && string.Equals(referredCustomer.Email, referrer.Email, StringComparison.OrdinalIgnoreCase));
+            string.Equals(referredCustomer.Email, referrer.Email, StringComparison.OrdinalIgnoreCase);
 
         if (isSelf)
         {
@@ -135,12 +293,12 @@ public class CouponService
                 businessId: business.Id,
                 couponId: null,
                 couponCode: normalizedCode,
-                customerId: referredCustomer?.Id ?? referrer.Id,
+                customerId: referredCustomer.Id,
                 customerName: referredDisplayName,
                 movementType: CouponMovementTypes.ReferralBlockedSuspicious,
                 discountValue: null,
                 actorType: "customer",
-                actorUserId: referredCustomer?.Id,
+                actorUserId: referredCustomer.Id,
                 actorName: referredDisplayName,
                 details: $"Intento de auto-referido bloqueado usando código {normalizedCode} ({source}).",
                 ipAddress: ipAddress,
@@ -152,10 +310,11 @@ public class CouponService
             return (false, null, null, "No puedes usar tu propio código de referido.");
         }
 
-        // 2. Evitar duplicado por cuenta referida o teléfono ya premiado
+        // 2. Evitar duplicado o referido circular (cuenta ya premiada, ya invitó a alguien o teléfono ya premiado)
         var alreadyGranted = await _db.CouponReferralGrants.AnyAsync(g =>
             g.BusinessId == business.Id &&
-            ((referredCustomer != null && g.ReferredCustomerId == referredCustomer.Id) ||
+            (g.ReferredCustomerId == referredCustomer.Id ||
+             g.ReferrerCustomerId == referredCustomer.Id ||
              (!string.IsNullOrEmpty(referredDigits) && g.ReferredPhoneDigits == referredDigits)));
 
         if (alreadyGranted)
@@ -164,21 +323,69 @@ public class CouponService
                 businessId: business.Id,
                 couponId: null,
                 couponCode: normalizedCode,
-                customerId: referredCustomer?.Id,
+                customerId: referredCustomer.Id,
                 customerName: referredDisplayName,
                 movementType: CouponMovementTypes.ReferralBlockedSuspicious,
                 discountValue: null,
                 actorType: "customer",
-                actorUserId: referredCustomer?.Id,
+                actorUserId: referredCustomer.Id,
                 actorName: referredDisplayName,
-                details: $"Se bloqueó cupón duplicado de referido con código {normalizedCode} (teléfono o cuenta ya premiados).",
+                details: $"Se bloqueó cupón duplicado o circular de referido con código {normalizedCode} (cuenta o teléfono no elegibles).",
                 ipAddress: ipAddress,
                 isSuspicious: true,
                 severity: "warning",
-                anomalyReason: "Intento repetido de obtener cupón de referido con una cuenta o teléfono ya premiado."
+                anomalyReason: "Intento repetido o circular de obtener cupón de referido con una cuenta o teléfono ya premiado."
             );
             await _db.SaveChangesAsync();
-            return (false, null, null, "Esta cuenta o teléfono ya recibió su cupón de referido.");
+            return (false, null, null, "Esta cuenta o teléfono ya participó en el programa de referidos.");
+        }
+
+        // 2b. Bloquear si el teléfono ya pertenece a otra cuenta existente o tiene citas previas en el negocio
+        if (!string.IsNullOrEmpty(referredDigits))
+        {
+            var otherAccountPhones = await _db.CustomerAccounts
+                .AsNoTracking()
+                .Where(c => c.BusinessId == business.Id && c.Id != referredCustomer.Id)
+                .Select(c => c.Phone)
+                .ToListAsync();
+
+            var priorBookingPhones = await _db.Bookings
+                .AsNoTracking()
+                .Where(b => b.BusinessId == business.Id && b.Status != BookingStatuses.Cancelled)
+                .Select(b => new { b.CustomerAccountId, b.ClientPhone })
+                .ToListAsync();
+
+            var duplicateAccountPhone = otherAccountPhones.Any(p => NormalizePhoneDigits(p) == referredDigits);
+            var hadPriorBooking = priorBookingPhones.Any(b =>
+                b.CustomerAccountId == referredCustomer.Id ||
+                NormalizePhoneDigits(b.ClientPhone) == referredDigits);
+
+            if (duplicateAccountPhone || hadPriorBooking)
+            {
+                var blockMsg = duplicateAccountPhone
+                    ? "Intento de reclamar referido con un teléfono que ya tiene otra cuenta registrada."
+                    : "Intento de reclamar referido con un cliente que ya tenía citas previas en la barbería.";
+
+                AddMovement(
+                    businessId: business.Id,
+                    couponId: null,
+                    couponCode: normalizedCode,
+                    customerId: referredCustomer.Id,
+                    customerName: referredDisplayName,
+                    movementType: CouponMovementTypes.ReferralBlockedSuspicious,
+                    discountValue: null,
+                    actorType: "customer",
+                    actorUserId: referredCustomer.Id,
+                    actorName: referredDisplayName,
+                    details: $"Cupón de referido bloqueado ({normalizedCode}): {blockMsg}",
+                    ipAddress: ipAddress,
+                    isSuspicious: true,
+                    severity: "warning",
+                    anomalyReason: blockMsg
+                );
+                await _db.SaveChangesAsync();
+                return (false, null, null, blockMsg);
+            }
         }
 
         // 3. Detectar ráfaga inusual de referidos (mismo invitador o misma IP en últimas 24 h)
@@ -701,7 +908,7 @@ public class CouponService
 
             var rapidRedeemAnomaly = customerRedeems24h >= 2;
             var anomalyReason = rapidRedeemAnomaly
-                ? $"Múltiples canjes inusuales: {ownerName} consumió {customerRedeems24h + 1} cupones en menos de 24 horas."
+                ? $"Límite de uso superado: {ownerName} consumió {customerRedeems24h + 1} cupones en menos de 24 horas (máximo permitido: 2 cupones por servicio)."
                 : null;
 
             coupon.Status = CouponStatuses.Redeemed;
@@ -1034,7 +1241,7 @@ public class CouponService
         return new string(chars);
     }
 
-    private static string NormalizePhoneDigits(string? raw)
+    public static string NormalizePhoneDigits(string? raw)
     {
         var digits = new string((raw ?? string.Empty).Where(char.IsDigit).ToArray());
         // Normalizar prefijos de país tomando últimos 8 dígitos si es móvil estándar (evita burlar con +53 vs local)

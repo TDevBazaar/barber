@@ -195,8 +195,7 @@ public class PublicController : ControllerBase
             request.Notes,
             isAdmin: false,
             initialStatus: null,
-            customerAccountId: customerId,
-            referralCode: request.ReferralCode
+            customerAccountId: customerId
         );
 
         if (!result.Ok)
@@ -207,33 +206,8 @@ public class PublicController : ControllerBase
                 existingBooking = result.Booking,
             });
 
-        // Si la reserva incluye código de referido, acreditar automáticamente cupones (anti-duplicado)
-        CustomerCouponDto? earnedCoupon = null;
-        if (result.Booking is not null && !string.IsNullOrWhiteSpace(request.ReferralCode))
-        {
-            CustomerAccount? linkedCustomer = null;
-            if (customerId.HasValue)
-            {
-                linkedCustomer = await _db.CustomerAccounts
-                    .FirstOrDefaultAsync(c => c.Id == customerId.Value && c.BusinessId == business.Id && c.IsActive);
-            }
-            var fwd = Request.Headers["X-Forwarded-For"].FirstOrDefault();
-            var ip = !string.IsNullOrWhiteSpace(fwd) ? fwd.Split(',')[0].Trim() : (HttpContext.Connection.RemoteIpAddress?.ToString() ?? string.Empty);
-
-            var (_, _, referredCoupon, _) = await _coupons.TryIssueReferralCouponsAsync(
-                business: business,
-                referralCode: request.ReferralCode,
-                referredCustomer: linkedCustomer,
-                referredPhoneRaw: result.Booking.ClientPhone,
-                referredDisplayName: result.Booking.ClientName,
-                source: "booking",
-                relatedBookingId: result.Booking.Id,
-                ipAddress: ip
-            );
-            earnedCoupon = referredCoupon;
-        }
-
-        return StatusCode(201, new { booking = result.Booking, earnedCoupon });
+        // Los referidos aplican únicamente al crear una cuenta nueva, nunca al reservar una cita
+        return StatusCode(201, new { booking = result.Booking, earnedCoupon = (CustomerCouponDto?)null });
     }
 
     /// <summary>
